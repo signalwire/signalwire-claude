@@ -49,7 +49,7 @@ The server's tools read public docs only and need no token.
 
 ## With or Without a Terminal
 
-What you can do with it depends on whether you can run commands and write files.
+What you can do with the skill depends on whether you can run commands and write files.
 
 - **You can run commands** (Claude Code, Cowork on the user's machine): write the files, run the code, use `swaig-test` and `swsh` yourself, and verify before reporting.
 - **You cannot** (chat): give complete, copy-paste-ready SWML, code, and commands, tell the user where each piece goes (file name, Dashboard page, or terminal), and say what output to expect so they can tell whether it worked. Don't describe a step as done when the user still has to run it.
