@@ -20,9 +20,10 @@ See [INSTALL.md](INSTALL.md) for updating, upgrading from `signalwire-builder`, 
 - **Broad API Coverage**: SignalWire REST APIs, the calling commands endpoint, SWML (calling *and* messaging), the AI chat API, Relay, Server SDKs, Browser SDK v4, and the Video API — excludes deprecated LAML/CXML
 - **Reads the Live Docs**: The skill knows SignalWire's docs are machine-readable (`.md` suffix, per-product `llms.txt` indexes) and fetches the current page when an exact parameter, default, or endpoint path matters
 - **Ahead of the Docs Where It Counts**: Turn-taking behavior, `ai_sidecar` constraints, and SWAIG traps are documented from verified platform behavior in places the published docs are incomplete or wrong — and marked as such
-- **Practical Production Knowledge**: Best practices, patterns, and anti-patterns from 89 SignalWire training videos
-- **Ten-Language SDK**: One unified package per language covering AI Agents + Relay + REST; Python and TypeScript examples throughout
+- **Practical Production Knowledge**: Best practices, patterns, and anti-patterns from SignalWire training sessions
+- **One SDK Per Language**: One unified package per language covering AI Agents + Relay + REST; Python and TypeScript examples throughout
 - **Account Operations, Not Just Code**: SWSH CLI coverage, so "how do I change X on my account" has a one-line answer
+- **SignalWire MCP Server**: Connects the [SignalWire MCP server](https://signalwire.com/docs/platform/mcp-server) for docs search, product recommendations, verified scaffolds, and troubleshooting, with no account or token
 - **Workflow-Organized**: Find what you need by developer workflow (calling, messaging, video, AI, etc.)
 - **Production-Ready Code**: Complete working examples with error handling and security best practices
 - **Real-World Patterns**: IVR systems, AI agents, live agent coaching, video conferencing, context-aware transfers, MFA implementation
@@ -34,32 +35,32 @@ See [INSTALL.md](INSTALL.md) for updating, upgrading from `signalwire-builder`, 
 Each workflow combines technical API documentation with practical implementation guidance:
 
 **Telephony Core:**
-1. **Authentication & Setup** - Credentials, MFA patterns, metadata for security, token management
-2. **Outbound Calling** - REST API, CRM integration, appointment reminders, healthcare workflows
-3. **Inbound Call Handling** - SWML verb reference, loop protection, variable management, IVR patterns
-4. **Call Control** - Context-aware transfers, screen pop, recording best practices, conference management
-5. **SWML Method Reference** - Full method catalog: queuing, conferencing, AMD, fax, transcription, streaming, taps, payment, control flow, and Messaging SWML
-6. **Messaging** - SMS/MMS, Messaging SWML (`reply`), Campaign Registry, templates, opt-in/opt-out
-7. **Video** - WebRTC integration, room management, Browser SDK v4, click-to-call widgets
-8. **Fabric & Relay** - Calling commands over HTTP, subscribers, resource architecture, context routing
-9. **Webhooks & Events** - Signature verification, post-prompt analytics, webhook testing, transcription
-10. **Number Management** - Campaign Registry compliance, number association, bulk management
-11. **SWSH CLI** - Operating on an account from the command line; WireStarter for local development
+- `workflows/authentication-setup.md` - Credentials, MFA patterns, metadata for security, token management
+- `workflows/outbound-calling.md` - REST API, CRM dialer patterns, appointment reminders, click-to-call
+- `workflows/inbound-call-handling.md` - Core SWML methods, loop protection, variable management, IVR patterns
+- `workflows/call-control.md` - Context-aware transfers, screen pop, recording best practices, conference management
+- `workflows/swml-methods.md` - Full method catalog: queuing, conferencing, AMD, fax, transcription, streaming, taps, payment, control flow, and Messaging SWML
+- `workflows/messaging.md` - SMS/MMS/RCS, Messaging SWML (`reply`), Campaign Registry, templates, opt-in/opt-out
+- `workflows/video.md` - WebRTC integration, room management, Browser SDK v4, click-to-call widgets
+- `workflows/fabric-relay.md` - Calling commands over HTTP, subscribers, resource architecture, context routing
+- `workflows/webhooks-events.md` - Signature verification, post-prompt analytics, webhook testing, transcription
+- `workflows/number-management.md` - Campaign Registry compliance, number association, bulk management
+- `workflows/swsh-cli.md` - Operating on an account from the command line; WireStarter for local development
 
 **AI Voice Agents (Voice AI):**
-- **Voice AI Overview** - Navigation hub and decision guide for AI agents
-- **AI Agent SDK Basics** - Server SDK across ten languages, installation, tool decorator
-- **AI Agent Prompting** - Best practices, RISE-M framework, inner dialog, anti-patterns
-- **AI Agent Functions** - SWAIG patterns, MCP tool servers, remote includes, DataMap
-- **AI Agent Turn Taking** - How end-of-turn is decided, and the one knob worth tuning
-- **AI Agent Chat** - Reaching the same agents by text over JSON-RPC
-- **AI Sidecar** - Real-time coaching for a human agent; observes without ever speaking
-- **AI Agent Deployment** - Traditional server, Docker, serverless (Lambda/GCF/Azure)
-- **AI Agent Patterns** - Common reusable flows (data lookup, confirmation, MFA)
-- **AI Agent Error Handling** - Robust error handling patterns
-- **AI Agent Security** - Request signing, content redaction, input validation, secrets management
-- **AI Agent Testing** - swaig-test CLI, pytest patterns, integration testing
-- **AI Agent Debug Webhooks** - Real-time monitoring and debugging
+- `workflows/voice-ai.md` - Navigation hub and decision guide for AI agents
+- `workflows/ai-agent-sdk-basics.md` - One SDK per language, installation, tool decorator
+- `workflows/ai-agent-prompting.md` - Best practices, RISE-M framework, inner dialog, anti-patterns
+- `workflows/ai-agent-functions.md` - SWAIG patterns, MCP tool servers, remote includes, DataMap
+- `workflows/ai-agent-turn-taking.md` - How end-of-turn is decided, and the one knob worth tuning
+- `workflows/ai-agent-chat.md` - Reaching the same agents by text over JSON-RPC
+- `workflows/ai-sidecar.md` - Real-time coaching for a human agent; observes without ever speaking
+- `workflows/ai-agent-deployment.md` - Traditional server, Docker, serverless (Lambda/GCF/Azure)
+- `workflows/ai-agent-patterns.md` - Reusable flows: data lookup, confirmation, transfer with context
+- `workflows/ai-agent-error-handling.md` - Timeout handling, validation errors, rate limits, escalation, logging
+- `workflows/ai-agent-security.md` - Request signing, content redaction, input validation, secrets management
+- `workflows/ai-agent-testing.md` - swaig-test CLI, pytest patterns, integration testing
+- `workflows/ai-agent-debug-webhooks.md` - Real-time monitoring and debugging
 
 ### What Makes This Skill Different
 
@@ -80,7 +81,7 @@ Each workflow combines technical API documentation with practical implementation
 ### Knowledge Sources
 
 - **Technical Documentation**: Official SignalWire REST APIs, SWML, SDKs
-- **Practical Wisdom**: Analysis of 89 SignalWire training videos including:
+- **Practical Wisdom**: Patterns from SignalWire training sessions, including:
   - LiveWire sessions
   - SignalWire in Seconds tutorials
   - ClueCon 2025 workshops
@@ -92,8 +93,8 @@ Each workflow combines technical API documentation with practical implementation
 1. **Treat AI Like a Person, Not a Program** - "How would you instruct your mother?" approach
 2. **Use Metadata for Security** - Keep sensitive data out of LLM context
 3. **Test Continuously** - AI behavior is probabilistic
-4. **Preserve Context Through Transfers** - 72% of customers expect it
-5. **Implement Loop Protection** - Always protect gather/prompt nodes
+4. **Preserve Context Through Transfers** - Pass what the caller already said to the next person
+5. **Implement Loop Protection** - Cap prompt retries so a menu cannot loop forever
 
 ## Usage
 
@@ -122,6 +123,7 @@ In Claude Code and Cowork you type these directly. In chat, describe what you wa
 |---|---|---|---|
 | SignalWire skill | Yes | Yes | Yes |
 | Commands | Applied when relevant | Yes | Yes |
+| SignalWire MCP server | Offered as a connector | Offered as a connector | Yes |
 | Automatic updates | No | No | Marketplace installs |
 
 In chat, Claude can't run the code it writes, so it gives you complete code and commands to run yourself and tells you what a working result looks like. In Claude Code and Cowork it can write the files and run the tests itself.
@@ -180,36 +182,13 @@ signalwire-claude/
 ├── .claude-plugin/
 │   ├── plugin.json                    # Plugin manifest
 │   └── marketplace.json               # Marketplace listing
+├── .mcp.json                          # SignalWire MCP server
 ├── commands/                          # new-agent, call-flow, debug
 ├── hooks/                             # Daily self-update check (Claude Code)
 ├── skills/
 │   └── signalwire/                    # SignalWire skill
 │       ├── SKILL.md                   # Main entry point
-│       ├── workflows/                 # Workflow guides
-│       │   ├── ai-agent-chat.md               # Text chat, JSON-RPC
-│       │   ├── ai-agent-debug-webhooks.md     # Monitoring
-│       │   ├── ai-agent-deployment.md         # Server/serverless
-│       │   ├── ai-agent-error-handling.md     # Error patterns
-│       │   ├── ai-agent-functions.md          # SWAIG, MCP, includes
-│       │   ├── ai-agent-patterns.md           # Common flows
-│       │   ├── ai-agent-prompting.md          # Prompting, inner dialog
-│       │   ├── ai-agent-sdk-basics.md         # Ten-language SDK
-│       │   ├── ai-agent-security.md           # Signing, redaction
-│       │   ├── ai-agent-testing.md            # Testing patterns
-│       │   ├── ai-agent-turn-taking.md        # End-of-turn detection
-│       │   ├── ai-sidecar.md                  # Live agent coaching
-│       │   ├── authentication-setup.md        # Auth, MFA, security
-│       │   ├── call-control.md                # Transfers, recording
-│       │   ├── fabric-relay.md                # Calling commands, subscribers
-│       │   ├── inbound-call-handling.md       # SWML, loops, IVR
-│       │   ├── messaging.md                   # SMS, Messaging SWML
-│       │   ├── number-management.md           # Compliance
-│       │   ├── outbound-calling.md            # Dialer, CRM, reminders
-│       │   ├── swml-methods.md                # Full method catalog
-│       │   ├── swsh-cli.md                    # Account operations
-│       │   ├── video.md                       # WebRTC, Browser SDK v4
-│       │   ├── voice-ai.md                    # AI navigation hub
-│       │   └── webhooks-events.md             # Signatures, analytics
+│       ├── workflows/                 # One guide per task, listed under What's Included
 │       └── reference/                 # SDK API docs (loaded only when needed)
 │           ├── sdk/                   # AgentBase, SWAIG, etc.
 │           ├── deployment/            # Serverless, env vars
@@ -257,6 +236,7 @@ To update or improve this plugin:
 5. Add to Best Practices, Common Patterns, or Anti-Patterns sections
 6. Update this README if adding new workflows
 7. Run `claude plugin validate .` and try your change with `claude --plugin-dir .`
+   Leave `version` in `.claude-plugin/` alone: see [RELEASING.md](RELEASING.md).
 8. Submit a pull request
 
 ## License
@@ -268,7 +248,7 @@ SignalWire is a trademark of SignalWire, Inc.
 ## Support
 
 For SignalWire API questions:
-- Documentation: https://developer.signalwire.com/
+- Documentation: https://signalwire.com/docs
 - Support: https://signalwire.com/support
 
 For plugin issues:
