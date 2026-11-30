@@ -43,9 +43,13 @@ There is also a changelog at `/docs/platform/changelog` (append `.rss` for a fee
 
 ## The SignalWire MCP Server
 
-When the SignalWire MCP server (`https://mcp.signalwire.com/mcp`) is connected, use its tools to search and read the docs, pick a product for a goal, start from a verified SWML or cXML scaffold, and map an error to its likely causes. `search` runs over a recent snapshot of the docs, so for an exact parameter name or default, read the page itself with `reference` or as described in [Read the Live Docs](#read-the-live-docs). The plugin bundles it; in other hosts, the user adds it.
+When the SignalWire MCP server (`https://mcp.signalwire.com/mcp`) is connected, use its tools to search and read the docs, pick a product for a goal, start from a verified SWML or cXML scaffold, and map an error to its likely causes. `search` runs over a recent snapshot of the docs, so for an exact parameter name or default, read the page itself with `reference` or as described in [Read the Live Docs](#read-the-live-docs). The plugin bundles the server; in other hosts, the user adds it: https://signalwire.com/docs/platform/mcp-server
 
-The server's documentation tools read public docs only and need no token. Connect the server with your own API token to reach the account tools: they act only on that token's project, and writes return a preview to confirm before they run.
+The server's documentation tools read public docs only and need no token. Its account tools (listing numbers and logs, sending messages, buying numbers, changing routing) appear when the user connects the server with an API token for one project.
+
+- **Connecting.** The user adds that connection themselves, with a token scoped to what they want Claude to do: https://mcp.signalwire.com. Don't ask for the token in the conversation. If the user pastes one, tell them to revoke it and create another.
+- **Which project.** Each connection reaches only its token's project. Before the first change, call `account_overview` and tell the user which Space and project you're about to act on.
+- **Confirming writes.** Write tools return a preview and act only when called again with `confirm: true`. Show the user the preview and get their yes before confirming.
 
 ## With or Without a Terminal
 
