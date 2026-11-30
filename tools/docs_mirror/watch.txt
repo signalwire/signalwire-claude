@@ -1,4 +1,4 @@
-# Docs pages that hold facts an agent needs but aren't reference: guides, platform pages, catalogs.
+# Docs pages that hold facts an agent needs but aren't reference: guides and platform pages.
 # They aren't condensed. When one changes, update the skill's hand-written files instead (CONDENSING.md,
 # "Docs outside the reference"). Same format as pages.txt.
 
@@ -61,22 +61,7 @@ https://signalwire.com/docs/platform/voice/sip.md
 https://signalwire.com/docs/platform/voice/sip/bring-your-own-carrier.md
 https://signalwire.com/docs/platform/voice/sip/sip-credentials.md
 https://signalwire.com/docs/platform/voice/sip/trunking.md
-https://signalwire.com/docs/platform/voice/tts.md
 https://signalwire.com/docs/platform/voice/speak-text.md
-https://signalwire.com/docs/platform/voice/tts/amazon-polly.md
-https://signalwire.com/docs/platform/voice/tts/azure.md
-https://signalwire.com/docs/platform/voice/tts/cartesia.md
-https://signalwire.com/docs/platform/voice/tts/deepgram.md
-https://signalwire.com/docs/platform/voice/tts/elevenlabs.md
-https://signalwire.com/docs/platform/voice/tts/fish.md
-https://signalwire.com/docs/platform/voice/tts/gcloud.md
-https://signalwire.com/docs/platform/voice/tts/grok.md
-https://signalwire.com/docs/platform/voice/tts/groq-tts.md
-https://signalwire.com/docs/platform/voice/tts/inworld.md
-https://signalwire.com/docs/platform/voice/tts/mistral.md
-https://signalwire.com/docs/platform/voice/tts/openai.md
-https://signalwire.com/docs/platform/voice/tts/rime.md
-https://signalwire.com/docs/platform/voice/tts/smallest.md
 https://signalwire.com/docs/platform/voice/call-legs.md
 https://signalwire.com/docs/platform/voice/how-to-set-caller-id-or-cnam.md
 https://signalwire.com/docs/platform/voice/collect-input.md

@@ -2,8 +2,8 @@
 
 These instructions are for the agent that keeps the skill in step with the live SignalWire docs. The docs reach the skill in two ways, and both matter:
 
-- **Reference pages are condensed** into `skills/signalwire/docs/`. These are the SWML reference, the REST API reference, and the Call Flow Builder reference, listed in `pages.txt`.
-- **Everything else is written by hand** into the skill's own files: guides, platform pages, compliance and carrier rules, voice catalogs, and best-practice pages, listed in `watch.txt`. These pages aren't condensed, but they hold facts, limits, and procedures a developer needs, so a change to one is a change the skill has to pick up. See [Docs outside the reference](#docs-outside-the-reference).
+- **Reference pages are condensed** into `skills/signalwire/docs/`. These are the SWML reference, the REST API reference, the Call Flow Builder reference, and catalogs of exact identifiers such as the TTS voice lists, listed in `pages.txt`.
+- **Everything else is written by hand** into the skill's own files: guides, platform pages, compliance and carrier rules, and best-practice pages, listed in `watch.txt`. These pages aren't condensed, but they hold facts, limits, and procedures a developer needs, so a change to one is a change the skill has to pick up. See [Docs outside the reference](#docs-outside-the-reference).
 
 The mechanical steps (fetching, hashing, the coverage check, the freshness date) are in `docs_mirror.py`, in the same directory as this file. Run every command below from the repository root. The paths assume it, and the raw-page cache is only ignored by git at `tools/docs_mirror/cache/`.
 
@@ -84,6 +84,10 @@ Condense every endpoint of one resource (create, get, list, update, delete) into
 
 Treat these as a payload schema. Give when the webhook is sent and what triggers it, the top-level fields, then the nested fields as dotted paths, then the delivery notes (for example, that delivery is best effort). There is no endpoint or scope line.
 
+## Catalog pages
+
+Treat a catalog, such as a TTS engine's voice list, as data. Keep every entry with its exact identifier (the voice string, model, or language code) and the attributes the source gives for it, one entry per line or as a table. Keep how an identifier is written in a voice string, such as `elevenlabs.mark:eleven_turbo_v2_5`. Drop audio samples and descriptions of how a voice sounds unless they're the only way the source tells voices apart.
+
 ## Verify before writing
 
 1. Run `tools/docs_mirror/docs_mirror.py coverage --condensed <file> <source.md>...`. It fails when the file is missing a field, an allowed value, an endpoint, a status code, or a short literal default named in the source. Fix every failure by restoring the fact, not by working around the check.
@@ -96,7 +100,7 @@ Treat these as a payload schema. Give when the webhook is sent and what triggers
 
 ## Docs outside the reference
 
-Pages outside the reference (guides, platform pages, compliance rules, catalogs) aren't condensed, but they're still where many of the facts a developer needs live: limits, procedures, carrier and compliance rules, and the right way to combine features. When a page in `watch.txt` changes, or a new one appears, decide what the change means for someone building on SignalWire, and write that into the skill by hand.
+Pages outside the reference (guides, platform pages, compliance rules) aren't condensed, but they're still where many of the facts a developer needs live: limits, procedures, carrier and compliance rules, and the right way to combine features. When a page in `watch.txt` changes, or a new one appears, decide what the change means for someone building on SignalWire, and write that into the skill by hand.
 
 **Where it goes.** Put it in the workflow file that covers the topic; the "Which Workflow to Read" table in `skills/signalwire/SKILL.md` maps topics to files. A new topic that no workflow covers gets a new file in `skills/signalwire/workflows/` and a row in that table.
 
@@ -119,8 +123,8 @@ Links inside the skill are relative to the file that contains them. Commands in 
 
 Each page belongs to one of two lists in this directory. Both use the same format: one URL per line, with lines starting with `#` treated as comments. `# skip: <url> — <reason>` records a page left out on purpose, and `# review:` marks a judgment call worth a second look.
 
-- `pages.txt`: reference pages to condense. A page is reference when its URL is under `/reference/` or `/apis/`.
-- `watch.txt`: other pages that hold facts, procedures, limits, or catalogs. These feed hand-written updates.
+- `pages.txt`: reference pages to condense. A page is reference when its URL is under `/reference/` or `/apis/`, or when it's a catalog of exact identifiers, such as the TTS voice lists.
+- `watch.txt`: other pages that hold facts, procedures, or limits. These feed hand-written updates.
 
 Skip overviews, conceptual explainers, onboarding, and the changelog. The Compatibility API (LaML/cXML) is out of scope, and so are the Browser SDK and Server SDK docs, which belong to separate SDK skills.
 

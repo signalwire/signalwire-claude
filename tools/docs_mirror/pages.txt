@@ -1,5 +1,6 @@
 # Reference pages the docs mirror condenses into skills/signalwire/docs/. See CONDENSING.md.
-# A page is reference when its URL is under /reference/ or /apis/. Everything else in scope is in watch.txt.
+# A page is reference when its URL is under /reference/ or /apis/, or it's a catalog of exact identifiers,
+# such as the TTS voice lists. Everything else in scope is in watch.txt.
 # One URL per line. Lines starting with # are ignored by docs_mirror.py.
 # '# review:' marks a judgment call; '# skip:' records a page left out and why.
 # Out of scope entirely: Compatibility API (LaML/cXML), Browser SDK and Server SDKs (SDK skills).
@@ -429,3 +430,20 @@ https://signalwire.com/docs/apis/rest/webhooks/stream-status-callback.md
 https://signalwire.com/docs/apis/rest/webhooks/inbound-message-webhook.md
 https://signalwire.com/docs/apis/rest/webhooks/message-status-callback.md
 https://signalwire.com/docs/apis/rest/webhooks/ten-dlc-status-callback.md
+
+## Platform: TTS voice catalogs
+https://signalwire.com/docs/platform/voice/tts.md
+https://signalwire.com/docs/platform/voice/tts/amazon-polly.md
+https://signalwire.com/docs/platform/voice/tts/azure.md
+https://signalwire.com/docs/platform/voice/tts/cartesia.md
+https://signalwire.com/docs/platform/voice/tts/deepgram.md
+https://signalwire.com/docs/platform/voice/tts/elevenlabs.md
+https://signalwire.com/docs/platform/voice/tts/fish.md
+https://signalwire.com/docs/platform/voice/tts/gcloud.md
+https://signalwire.com/docs/platform/voice/tts/grok.md
+https://signalwire.com/docs/platform/voice/tts/groq-tts.md
+https://signalwire.com/docs/platform/voice/tts/inworld.md
+https://signalwire.com/docs/platform/voice/tts/mistral.md
+https://signalwire.com/docs/platform/voice/tts/openai.md
+https://signalwire.com/docs/platform/voice/tts/rime.md
+https://signalwire.com/docs/platform/voice/tts/smallest.md
