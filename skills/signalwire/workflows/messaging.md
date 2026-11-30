@@ -27,7 +27,7 @@ Until the agent is `launched`, it can reach only those test devices. Send does n
 
 `to` must be a US number. Canada, US territories such as Puerto Rico, and every other country are rejected with `rcs_recipient_country_not_supported`.
 
-Send `body` for plain text or `content` for rich content, not both. `media` and `message_type` are not supported; send a file as `content` with `type: media`. `status_callback` and `custom_variables` work the same way as for SMS.
+Send `body` for plain text or `content` for rich content, not both. `body` holds up to 3072 characters; an emoji or other character outside the Basic Multilingual Plane counts as two. A longer `body` is a `422` with `character_limit_exceeded`. `media` and `message_type` are not supported; send a file as `content` with `type: media`. `status_callback` and `custom_variables` work the same way as for SMS.
 
 ```json
 {
@@ -75,6 +75,7 @@ A rejected send is a `422` whose `code` says why:
 | `rcs_recipient_country_not_supported` | `to` is not a US number |
 | `body_not_allowed_with_rcs_content` | Both `body` and `content` are set |
 | `body_or_media_required` | Neither `body` nor `content` is set |
+| `character_limit_exceeded` | `body` is longer than 3072 characters |
 | `rcs_media_not_supported` | `media` is set. Use `content` type `media` |
 | `rcs_message_type_not_supported` | `message_type` is set. Use `content` |
 | `rcs_content_too_many_items` | Carousel has more than 10 cards or more than 3 suggestions |
@@ -87,7 +88,7 @@ Assign the agent to one Resource once it is `in_review`, `launching`, or `launch
 
 An inbound message has `kind: rcs` and `direction: inbound`. `from` is the sender's phone number and `to` is the agent ID. The application receives text, tapped suggested replies, and media. Anything else the recipient sends, including a location shared from a `request_location` suggestion, is not delivered and does not appear in message logs.
 
-Reply with another create-message call (`from` is the agent ID), or with SWML `reply` on that Resource. The script runs as it does for SMS, and `reply` answers over RCS. By default the reply goes to the sender, from the agent that received the message. `to` can be overridden; it must be a US number. In the script, `%{message.type}` is `rcs`, `%{message.to}` and `%{message.agent_id}` are the agent ID, and `%{message.from}` is the sender's number. Set `body` or `content`, not both. `media` is not supported. `from` is optional; set it to another RCS agent in the same Project to reply from that agent. `to` must be a US number. If the reply cannot be queued, the script stops and the inbound message is marked `failed`, with the reason in `error_code` and `error_message`. Agent checks, `media`, `body` together with `content`, `content` problems, and a non-US `to` use the same codes as send. Reply-only codes are `swml_rcs_reply_invalid_from_agent`, `swml_rcs_reply_body_or_content_required`, `swml_reply_invalid_to_number`, `swml_rcs_reply_to_number_not_allowed`, `swml_reply_character_limit_exceeded`, and `swml_reply_failed`.
+Reply with another create-message call (`from` is the agent ID), or with SWML `reply` on that Resource. The script runs as it does for SMS, and `reply` answers over RCS. By default the reply goes to the sender, from the agent that received the message. `to` can be overridden; it must be a US number. In the script, `%{message.type}` is `rcs`, `%{message.to}` and `%{message.agent_id}` are the agent ID, and `%{message.from}` is the sender's number. Set `body` or `content`, not both. `body` holds up to 3072 characters, counted the same way as a send, and a longer reply fails with `swml_reply_character_limit_exceeded`. `media` is not supported. `from` is an RCS agent ID; it is optional, and it may be another agent in the same Project. If the reply cannot be queued, the script stops and the inbound message is marked `failed`, with the reason in `error_code` and `error_message`. Agent checks, `media`, `body` together with `content`, `content` problems, and a non-US `to` use the same codes as send. Reply-only codes are `swml_rcs_reply_invalid_from_agent`, `swml_rcs_reply_body_or_content_required`, `swml_reply_invalid_to_number`, `swml_rcs_reply_to_number_not_allowed`, `swml_reply_character_limit_exceeded`, and `swml_reply_failed`.
 
 ```yaml
 version: 1.0.0
@@ -233,7 +234,7 @@ response = requests.post(
 
 There are two ways to handle inbound SMS/MMS:
 
-1. **Messaging SWML** (no server code) — point the number at a Messaging SWML document and use the `reply` method for auto-replies and keyword responders. See [Messaging SWML in the method reference](swml-methods.md#messaging-swml).
+1. **Messaging SWML** (no server code) — point the number at a Messaging SWML document and use the `reply` method for auto-replies and keyword responders. Messaging SWML also handles inbound WhatsApp and RCS, and `reply` goes out on the inbound channel. See [Messaging SWML in the method reference](swml-methods.md#messaging-swml).
 2. **Webhook to your server** (full control) — configure a webhook and respond via REST or the Realtime SDK, as below.
 
 ### Configure Webhook
