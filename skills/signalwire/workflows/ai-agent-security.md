@@ -87,7 +87,7 @@ Rotate via the Dashboard **Reset** button, or the API. Either one promotes the p
 POST https://{space}.signalwire.com/api/projects/{id}/signing-key/rotate
 ```
 
-Docs: `/docs/apis/rest/projects/rotate-signing-key`. **The new key takes 1–2 minutes to become active.** Until then, requests can still arrive signed with the old key, so accept either key during that window, then drop the old one. A project created before the `swpsk_` format can receive a `PSK_` key from its first rotation.
+Docs: `/docs/apis/rest/projects/rotate-signing-key`. **The new key takes about a minute to become active.** Until then, requests can still arrive signed with the old key. Calls already in progress keep signing with the old key until they end. Accept either key until the new key is active and those calls have finished, then drop the old one. A project created before the `swpsk_` format can receive a `PSK_` key from its first rotation.
 
 A create-project response includes `signing_key` once. Later requests do not return it, so capture it from that response. The rotate response is the other time the API returns the key.
 
@@ -157,7 +157,7 @@ export SWML_BASIC_AUTH_PASSWORD="$(openssl rand -base64 32)"
 
 Python takes the pair as `basic_auth=(user, password)`.
 
-If you leave credentials unset, the Python SDK uses the username `signalwire` and generates a new password on every startup, then prints it. In TypeScript, when the password is generated, the user falls back to the agent's `name`. Use that pair only in development. A restart changes the password, and calls already in progress fail their next function call and their post-prompt summary. Set fixed credentials in production.
+If you don't set a password, the SDK generates a random one on each startup and keeps it only in memory. The username is `SWML_BASIC_AUTH_USER` when you set it. Otherwise Python uses `signalwire` and TypeScript uses the agent's `name`. The startup log names the username and marks the credentials as generated. It does not include the password. Use that pair only in development. A restart changes the password, and calls already in progress fail their next function call and their post-prompt summary. Set both `SWML_BASIC_AUTH_USER` and `SWML_BASIC_AUTH_PASSWORD` when you need the password, including in production.
 
 ### Token-Based Function Security
 
@@ -207,10 +207,10 @@ class BankingAgent(AgentBase):
     )
     def verify_pin(self, args, raw_data):
         pin = args.get("pin")
-        caller = raw_data.get("call", {}).get("from")
+        caller = raw_data.get("caller_id_num")
 
         # Implement rate limiting
-        attempts = raw_data.get("vars", {}).get("pin_attempts", 0)
+        attempts = raw_data.get("global_data", {}).get("pin_attempts", 0)
         if attempts >= 3:
             return (FunctionResult(
                 "Too many incorrect attempts. For your security, "
@@ -240,7 +240,7 @@ class BankingAgent(AgentBase):
     )
     def get_balance(self, args, raw_data):
         # Double-check verification status
-        if not raw_data.get("vars", {}).get("verified"):
+        if not raw_data.get("global_data", {}).get("verified"):
             return FunctionResult(
                 "I need to verify your identity first. What's your PIN?"
             )
@@ -261,7 +261,7 @@ Verify with personal information:
     }
 )
 def verify_identity(self, args, raw_data):
-    caller = raw_data.get("call", {}).get("from")
+    caller = raw_data.get("caller_id_num")
     ssn_last4 = args.get("last_four_ssn")
     zip_code = args.get("zip_code")
 
@@ -528,7 +528,7 @@ class RateLimitedAgent(AgentBase):
         parameters={}
     )
     def expensive_operation(self, args, raw_data):
-        caller = raw_data.get("call", {}).get("from", "unknown")
+        caller = raw_data.get("caller_id_num", "unknown")
 
         if not self._check_rate_limit(caller):
             return FunctionResult(
