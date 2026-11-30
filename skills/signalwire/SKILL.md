@@ -43,6 +43,12 @@ There is also a changelog at `https://signalwire.com/docs/platform/changelog` (a
 
 SWSH, the SignalWire shell, is documented in its repository: `https://github.com/signalwire/swsh`.
 
+## The SignalWire MCP Server
+
+The plugin bundles the SignalWire MCP server (`https://mcp.signalwire.com/mcp`) as `signalwire`. Claude Code connects it on its own; claude.ai and Cowork offer it as a connector for the user to turn on. When it's connected, use its tools to search and read the docs, pick a product for a goal, start from a verified SWML or cXML scaffold, and map an error to its likely causes. `search` runs over a recent snapshot of the docs, so for an exact parameter name or default, read the page itself with `reference` or as described in [Read the Live Docs](#read-the-live-docs).
+
+The server reads public docs only and can't see or change the user's account, so connecting it takes no API token.
+
 ## With or Without a Terminal
 
 This skill loads in Claude Code, Cowork, and claude.ai chat. What you can do with it depends on whether you can run commands and write files.
@@ -94,7 +100,7 @@ SWML documents define call flows, including AI agents (the `ai` method), and SWA
 
 **Webhooks:** HTTP POST with JSON (`call_id`, `call_state`, `from`, `to`, `direction`)
 
-**Errors:** REST returns HTTP status + JSON with `error`/`message`. SWML logs to Dashboard.
+**Errors:** A failed REST call returns an HTTP status and an `errors` array. Iterate every item. Most `/api/*` routes use `{type, code, message, attribute, url}`, and `code` is the error name. Most `/api/relay/rest` routes use `{detail, status, title, code}`, and `code` repeats the HTTP status as a string, such as `"422"`. Read `detail` for the cause. Campaign Registry uses the first shape. A bad credential or a token missing the required scope gets `401` with a plain-text `Unauthorized` body, not JSON. The Compatibility API (`/api/laml/2010-04-01`) returns one object, `{code, message, more_info, status}`. SWML logs to Dashboard.
 
 ## Key Concepts
 
