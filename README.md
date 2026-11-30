@@ -249,7 +249,7 @@ SignalWire is a trademark of SignalWire, Inc.
 
 For SignalWire API questions:
 - Documentation: https://signalwire.com/docs
-- Support: https://signalwire.com/support
+- Support: https://support.signalwire.com
 
 For plugin issues:
 - GitHub Issues: https://github.com/signalwire/signalwire-claude/issues
