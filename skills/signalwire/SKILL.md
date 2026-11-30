@@ -43,13 +43,11 @@ There is also a changelog at `/docs/platform/changelog` (append `.rss` for a fee
 
 ## The SignalWire MCP Server
 
-The plugin bundles the SignalWire MCP server (`https://mcp.signalwire.com/mcp`) as `signalwire`. Claude Code connects it on its own; claude.ai and Cowork offer it as a connector for the user to turn on. When it's connected, use its tools to search and read the docs, pick a product for a goal, start from a verified SWML or cXML scaffold, and map an error to its likely causes. `search` runs over a recent snapshot of the docs, so for an exact parameter name or default, read the page itself with `reference` or as described in [Read the Live Docs](#read-the-live-docs).
-
-The server reads public docs only and can't see or change the user's account, so connecting it takes no API token.
+The plugin bundles the SignalWire MCP server (`https://mcp.signalwire.com/mcp`) as `signalwire-mcp`. Claude Code connects it on its own; claude.ai and Cowork offer it as a connector for the user to turn on. When it's connected, use its tools to search and read the docs, pick a product for a goal, start from a verified SWML or cXML scaffold, and map an error to its likely causes. `search` runs over a recent snapshot of the docs, so for an exact parameter name or default, read the page itself with `reference` or as described in [Read the Live Docs](#read-the-live-docs). The server's documentation tools read public docs only and can't see or change the user's account, so connecting it takes no API token; a deployment that also serves account tools needs one, scoped to your project.
 
 ## With or Without a Terminal
 
-This skill loads in Claude Code, Cowork, and claude.ai chat. What you can do with it depends on whether you can run commands and write files.
+This skill loads in Claude Code, Cowork, claude.ai chat, and in any MCP host that supports the Skills extension, where it appears as `/signalwire-mcp:signalwire`. Alongside the bundled reference, the MCP server brings its own tools — `search`, `reference`, `orient`, `scaffold`, `troubleshoot` and `recommend` for the docs, plus account-scoped tools such as `list_phone_numbers` and `send_message` on deployments that serve them. What you can do with it depends on whether you can run commands and write files.
 
 - **You can run commands** (Claude Code, Cowork on the user's machine): write the files, run the code, use `swaig-test` and `swsh` yourself, and verify before reporting.
 - **You cannot** (chat): give complete, copy-paste-ready SWML, code, and commands, tell the user where each piece goes (file name, Dashboard page, or terminal), and say what output to expect so they can tell whether it worked. Don't describe a step as done when the user still has to run it.

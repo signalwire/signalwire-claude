@@ -1,6 +1,6 @@
 # SignalWire Plugin for Claude
 
-A Claude plugin for building on SignalWire. It combines API documentation with practical knowledge from production deployments, and works in claude.ai chat, Cowork, and Claude Code.
+A Claude plugin for building on SignalWire. It combines API documentation with practical knowledge from production deployments, and works in claude.ai chat, Cowork, Claude Code, and any MCP host that supports the Skills extension.
 
 ## Quick install
 
@@ -121,9 +121,10 @@ In Claude Code and Cowork you type these directly. In chat, describe what you wa
 
 | | Chat | Cowork | Claude Code |
 |---|---|---|---|
-| SignalWire skill | Yes | Yes | Yes |
+| SignalWire skill (`/signalwire:signalwire`) | Yes | Yes | Yes |
 | Commands | Applied when relevant | Yes | Yes |
 | SignalWire MCP server | Offered as a connector | Offered as a connector | Yes |
+| SignalWire skill from the MCP server (`/signalwire-mcp:signalwire`) | — | — | Yes, on hosts that support the Skills extension |
 | Automatic updates | No | No | Marketplace installs |
 
 In chat, Claude can't run the code it writes, so it gives you complete code and commands to run yourself and tells you what a working result looks like. In Claude Code and Cowork it can write the files and run the tests itself.
@@ -209,7 +210,7 @@ Each workflow file includes:
 
 ## Requirements
 
-- claude.ai chat, Cowork, or Claude Code
+- claude.ai chat, Cowork, Claude Code, or an MCP host that supports the Skills extension
 - No additional dependencies for the plugin itself
 - For running generated code: Python 3.10+ with uv, or Node.js 18+ (`pip install signalwire-sdk` / `npm install @signalwire/sdk`)
 
