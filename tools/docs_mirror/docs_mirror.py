@@ -9,9 +9,9 @@ Condensing is done by an agent following CONDENSING.md. This script does the
 parts that must never vary, and the coverage check that catches a condensed
 file dropping a parameter, enum value, endpoint, status code, or default.
 
-  docs_mirror.py fetch --out DIR [--manifest FILE] [--urls-file pages.txt] [URL...]
+  docs_mirror.py fetch --out DIR [--manifest FILE] [--urls-file FILE]... [URL...]
         save pages under DIR and record their hashes (manifest defaults to DIR/manifest.json)
-  docs_mirror.py check --manifest FILE [--urls-file pages.txt] [URL...]
+  docs_mirror.py check --manifest FILE [--urls-file FILE]... [URL...]
         list changed/new/removed pages; a page returning 404 or 410 counts as removed
   docs_mirror.py coverage --condensed FILE SRC... exit 1 if anything is missing
   docs_mirror.py stamp SKILL.md YYYY-MM-DD       update the freshness date
@@ -249,14 +249,15 @@ def main(argv: list[str]) -> int:
     f = sub.add_parser("fetch"); f.add_argument("--out", required=True); f.add_argument("--manifest")
     c = sub.add_parser("check"); c.add_argument("--manifest", required=True)
     for cmd in (f, c):
-        cmd.add_argument("--urls-file", help="pages.txt-style list of URLs")
+        cmd.add_argument("--urls-file", action="append", default=[], help="pages.txt-style list of URLs; repeat for several lists")
         cmd.add_argument("urls", nargs="*")
     v = sub.add_parser("coverage"); v.add_argument("--condensed", required=True); v.add_argument("sources", nargs="+")
     s = sub.add_parser("stamp"); s.add_argument("skill_md"); s.add_argument("day")
     t = sub.add_parser("tokens"); t.add_argument("files", nargs="+")
     a = p.parse_args(argv)
-    if a.cmd in ("fetch", "check") and a.urls_file:
-        a.urls += read_url_list(Path(a.urls_file).read_text())
+    if a.cmd in ("fetch", "check"):
+        for name in a.urls_file:
+            a.urls += read_url_list(Path(name).read_text())
 
     if a.cmd == "fetch":
         out = Path(a.out)

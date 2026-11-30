@@ -1,14 +1,17 @@
-# Condensing SignalWire docs for the skill
+# Keeping the skill current with SignalWire's docs
 
-The skill's `docs/` directory holds condensed copies of SignalWire documentation pages. Claude reads them in the middle of a task when it needs an exact parameter name, default, allowed value, endpoint, or payload field and cannot reach the live docs. The live pages are written for people and spend tokens on explanation. A condensed page keeps every fact and drops the rest.
+These instructions are for the agent that keeps the skill in step with the live SignalWire docs. The docs reach the skill in two ways, and both matter:
 
-These instructions are for the agent that maintains `docs/`. The mechanical steps (fetching, hashing, the coverage check, the freshness date) are in `docs_mirror.py`, in the same directory as this file.
+- **Reference pages are condensed** into `skills/signalwire/docs/`. These are the SWML reference, the REST API reference, and the Call Flow Builder reference, listed in `pages.txt`.
+- **Everything else is written by hand** into the skill's own files: guides, platform pages, compliance and carrier rules, voice catalogs, and best-practice pages, listed in `watch.txt`. These pages aren't condensed, but they hold facts, limits, and procedures a developer needs, so a change to one is a change the skill has to pick up. See [Docs outside the reference](#docs-outside-the-reference).
+
+The mechanical steps (fetching, hashing, the coverage check, the freshness date) are in `docs_mirror.py`, in the same directory as this file.
 
 Each condensed file lives at the path of its live URL under `skills/signalwire/docs/`: `https://signalwire.com/docs/swml/reference/calling/connect.md` becomes `skills/signalwire/docs/swml/reference/calling/connect.md`. REST resources are the exception (see below).
 
 ## The reader
 
-The reader is Claude, partway through writing SWML, a REST call, or a webhook handler. It already knows telephony, HTTP, YAML, and JSON. It needs the one fact it is missing, stated exactly, and it needs to trust that a fact missing from the page is missing from SignalWire.
+The reader is Claude, partway through writing SWML, a REST call, or a webhook handler. It reads a condensed page when the SignalWire MCP server isn't connected, or when it wants an exact fact for fewer tokens than the live page costs. It already knows telephony, HTTP, YAML, and JSON. It needs the one fact it is missing, stated exactly, and it needs to trust that a fact missing from the page is missing from SignalWire.
 
 ## Keep
 
@@ -81,10 +84,6 @@ Condense every endpoint of one resource (create, get, list, update, delete) into
 
 Treat these as a payload schema. Give when the webhook is sent and what triggers it, the top-level fields, then the nested fields as dotted paths, then the delivery notes (for example, that delivery is best effort). There is no endpoint or scope line.
 
-## Guides
-
-Condense a procedural guide to its prerequisites, its steps in order, the request and response contract, and its constraints. Drop the narrative that teaches the concept. The coverage check finds few identifiers in guides, so check them by hand (below).
-
 ## Verify before writing
 
 1. Run `docs_mirror.py coverage --condensed <file> <source.md>...`. It fails when the file is missing a field, an allowed value, an endpoint, a status code, or a short literal default named in the source. Fix every failure by restoring the fact, not by working around the check.
@@ -95,17 +94,54 @@ Condense a procedural guide to its prerequisites, its steps in order, the reques
    - Differences between modes or object paths that share a parameter name.
 3. Record the token counts before and after (`docs_mirror.py tokens`).
 
+## Docs outside the reference
+
+Pages outside the reference (guides, platform pages, compliance rules, catalogs) aren't condensed, but they're still where many of the facts a developer needs live: limits, procedures, carrier and compliance rules, and the right way to combine features. When a page in `watch.txt` changes, or a new one appears, decide what the change means for someone building on SignalWire, and write that into the skill by hand.
+
+**Where it goes.** Put it in the workflow file that covers the topic; the "Which Workflow to Read" table in `skills/signalwire/SKILL.md` maps topics to files. A new topic that no workflow covers gets a new file in `skills/signalwire/workflows/` and a row in that table.
+
+**What to write.** Write only what is specific to SignalWire: a parameter, limit, behavior, error string, or Dashboard feature. Leave out general telecom and development practice the reader already knows, such as audio formats, "test with real calls", or using environment variables.
+
+- A platform behavior, limit, or trap goes in the file's `## Gotchas` section, near the end.
+- A procedure that spans several pages (for example, reserving numbers before a campaign is approved) goes in the body as a short workflow.
+- Don't restate a fact that's on a reference page. Link to its condensed file (`../docs/swml/reference/calling/connect.md` from a workflow) or name its live URL in full.
+- Keep a fact the docs don't have yet, and drop it once the docs cover it.
+
+**How to write it.** The skill has opinions that these updates must keep:
+
+- Code governs and the prompt guides. Anything that must happen every time, such as identity checks, prices, or whether a transfer or charge runs, belongs in code, not the prompt.
+- Prompt examples say what the agent should do, not what it must never do. Anything that must never happen is enforced in code.
+- The skill triggers on any telephony, messaging, video, or voice AI build where no provider is named. Don't narrow the `description` to builds that mention SignalWire.
+
+Links inside the skill are relative to the file that contains them. Commands in `commands/` name workflow files as files in the signalwire skill (`workflows/<file>.md`), never as repository paths, and use no host-specific variables, because the skill also runs outside Claude Code.
+
 ## The routine
 
-Pages in scope are those holding facts an agent needs to act correctly: reference pages, procedural guides, limits, allowlists, and catalogs such as TTS voices. Skip overviews, conceptual explainers, onboarding, and the changelog. The Compatibility API (LaML/cXML) is out of scope, and so are the Browser SDK and Server SDK docs, which belong to separate SDK skills.
+Each page belongs to one of two lists in this directory. Both use the same format: one URL per line, with lines starting with `#` treated as comments. `# skip: <url> — <reason>` records a page left out on purpose, and `# review:` marks a judgment call worth a second look.
 
-Three files in this directory hold the state between runs:
+- `pages.txt`: reference pages to condense. A page is reference when its URL is under `/reference/` or `/apis/`.
+- `watch.txt`: other pages that hold facts, procedures, limits, or catalogs. These feed hand-written updates.
 
-- `pages.txt` lists the in-scope URLs, one per line. Lines starting with `#` are comments: `# skip: <url> — <reason>` records a page left out on purpose, and `# review:` marks a judgment call worth a second look.
-- `manifest.json` records the hash of each page as last condensed. Commit it.
+Skip overviews, conceptual explainers, onboarding, and the changelog. The Compatibility API (LaML/cXML) is out of scope, and so are the Browser SDK and Server SDK docs, which belong to separate SDK skills.
+
+Two more files hold the state between runs:
+
+- `manifest.json` records the hash of each page as last processed, for both lists. Commit it.
 - `cache/` holds the raw pages from the latest fetch. It is ignored by git; delete it whenever you like.
 
-- **Daily:** run `docs_mirror.py check --manifest manifest.json --urls-file pages.txt`. For each changed or new page, run `docs_mirror.py fetch --out cache --manifest manifest.json <url>`, re-condense it from the copy in `cache/`, and verify it. Fetch updates the page's hash in the manifest, so fetch only pages you are about to condense, and if a page fails verification, restore its manifest entry so the next run picks it up again. Compare the product indexes (the `llms.txt` files) with `pages.txt` to find new pages; condense the ones in scope and add them to `pages.txt`. When a page is removed or moved, flag it for review instead of keeping the old copy.
-- **Each run that passes every check:** run `docs_mirror.py stamp skills/signalwire/SKILL.md <today>`. SKILL.md must contain the line `Bundled docs verified against live docs: YYYY-MM-DD` (`never` until the first run). The date means "last confirmed against the live docs", not "last changed".
+- **Daily:** run `docs_mirror.py check --manifest manifest.json --urls-file pages.txt --urls-file watch.txt`. Always pass both lists: a page in the manifest but in neither list is reported as removed.
+  - For each changed or new page in `pages.txt`, run `docs_mirror.py fetch --out cache --manifest manifest.json <url>`, re-condense it from the copy in `cache/`, and verify it.
+  - For each changed or new page in `watch.txt`, fetch it the same way and update the hand-written files as described in [Docs outside the reference](#docs-outside-the-reference).
+  - Fetch updates the page's hash in the manifest, so fetch only pages you are about to handle. If a page fails verification or you can't finish it, restore its manifest entry so the next run picks it up again.
+  - Compare the product indexes (the `llms.txt` files) with both lists to find new pages, and add each one to the list it belongs in.
+  - When a page is removed or moved, flag it for review instead of keeping the old copy.
+- **Stamping the date:** SKILL.md carries the line `Bundled docs verified against live docs: YYYY-MM-DD` (`never` until the first run). It means "last confirmed against the live docs", not "last changed". Run `docs_mirror.py stamp skills/signalwire/SKILL.md <today>` on a run that passes every check and commits changes, and at least once a week otherwise. Every change to SKILL.md produces a plugin release, so don't stamp a run that changes nothing else unless the date is a week old.
 - **When a skipped page changes substantially:** check it against the scope rule again, because it may now hold facts.
 - **Quarterly:** check every page in the product indexes against the scope rule to catch restructuring.
+
+## Opening the pull request
+
+- Branch each run's changes from `main`, in a pull request of their own. Don't stack one run's pull request on another's: pull requests merge in any order.
+- Don't change `version` in `.claude-plugin/`. A check fails any pull request that does; the release workflow sets it after merge (see `RELEASING.md`).
+- The repository is public. Keep internal names, tools, people, and processes out of commit messages, pull request descriptions, and committed files.
+- List any likely mistakes you found in the live docs, so they can be fixed at the source.

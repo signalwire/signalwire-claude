@@ -369,6 +369,25 @@ def test_fetch_and_check_read_urls_file(tmp_path, monkeypatch, capsys):
 
 
 
+def test_check_reads_several_urls_files(tmp_path, monkeypatch, capsys):
+    """pages.txt and watch.txt share one manifest, so check must see both lists."""
+    ref, guide = "https://signalwire.com/docs/swml/reference/a.md", "https://signalwire.com/docs/platform/b.md"
+    _fake_fetch(monkeypatch, {ref: "# a\n", guide: "# b\n"})
+    pages, watch = tmp_path / "pages.txt", tmp_path / "watch.txt"
+    pages.write_text(f"{ref}\n")
+    watch.write_text(f"{guide}\n")
+    manifest = tmp_path / "manifest.json"
+    dm.main(["fetch", "--out", str(tmp_path / "cache"), "--manifest", str(manifest),
+             "--urls-file", str(pages), "--urls-file", str(watch)])
+    assert set(json.loads(manifest.read_text())) == {ref, guide}
+
+    _fake_fetch(monkeypatch, {ref: "# a\n", guide: "# b changed\n"})
+    capsys.readouterr()
+    dm.main(["check", "--manifest", str(manifest), "--urls-file", str(pages), "--urls-file", str(watch)])
+    report = json.loads(capsys.readouterr().out)
+    assert report == {"changed": [guide], "new": [], "removed": []}
+
+
 def test_check_reports_404_page_as_removed(tmp_path, monkeypatch, capsys):
     import urllib.error
     gone = "https://signalwire.com/docs/gone.md"
