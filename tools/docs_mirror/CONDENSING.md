@@ -135,6 +135,18 @@ Two more files hold the state between runs:
   - Fetch updates the page's hash in the manifest, so fetch only pages you are about to handle. If a page fails verification or you can't finish it, restore its manifest entry so the next run picks it up again.
   - Compare the product indexes (the `llms.txt` files) with both lists to find new pages, and add each one to the list it belongs in.
   - When a page is removed or moved, flag it for review instead of keeping the old copy.
+- **First run:** `skills/signalwire/SKILL.md` doesn't mention `docs/` yet; it only carries the date as a hidden comment. In the same pull request that first fills `docs/` with every page in `pages.txt`, replace that comment with a section like this one and stamp it, so Claude knows the copy exists and when to trust it. Also update any SKILL.md sentence that still calls it "the bundled reference" so it names `docs/`.
+
+  ```markdown
+  ## Bundled Docs
+
+  Bundled docs verified against live docs: never
+
+  `docs/` holds condensed copies of the SignalWire reference pages, each at the path of its live URL: `https://signalwire.com/docs/swml/reference/calling/connect.md` is `docs/swml/reference/calling/connect.md`. A REST resource is one file, such as `docs/apis/rest/queues.md`. Each file starts with the URL of its live page.
+
+  For an exact parameter name, default, allowed value, endpoint, or payload field, use the first of these you can: the SignalWire MCP server, the live page fetched with `curl -sL <url>.md`, or the copy in `docs/`. If the date above is more than two weeks old, confirm what you take from `docs/` against the live page when you can, or tell the user which details to check.
+  ```
+
 - **Stamping the date:** SKILL.md carries the line `Bundled docs verified against live docs: YYYY-MM-DD` (`never` until the first run). It means "last confirmed against the live docs", not "last changed". Run `docs_mirror.py stamp skills/signalwire/SKILL.md <today>` on a run that passes every check and commits changes, and at least once a week otherwise. Every change to SKILL.md produces a plugin release, so don't stamp a run that changes nothing else unless the date is a week old.
 - **When a skipped page changes substantially:** check it against the scope rule again, because it may now hold facts.
 - **Quarterly:** check every page in the product indexes against the scope rule to catch restructuring.
