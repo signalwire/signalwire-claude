@@ -45,7 +45,7 @@ There is also a changelog at `/docs/platform/changelog` (append `.rss` for a fee
 
 When the SignalWire MCP server (`https://mcp.signalwire.com/mcp`) is connected, use its tools to search and read the docs, pick a product for a goal, start from a verified SWML or cXML scaffold, and map an error to its likely causes. `search` runs over a recent snapshot of the docs, so for an exact parameter name or default, read the page itself with `reference` or as described in [Read the Live Docs](#read-the-live-docs). The plugin bundles it; in other hosts, the user adds it.
 
-The server's tools read public docs only and need no token.
+The server's documentation tools read public docs only and need no token. Connect the server with your own API token to reach the account tools: they act only on that token's project, and writes return a preview to confirm before they run.
 
 ## With or Without a Terminal
 
