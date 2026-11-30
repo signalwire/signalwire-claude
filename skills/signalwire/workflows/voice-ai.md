@@ -113,7 +113,7 @@ sections:
 - **params.digit_timeout**: ms at the end of digit input. `1`–`29999`; any other value keeps the default `3000`
 - **params.hard_stop_time**: Max time the agent stays active, as `HH:MM:SS`, `MM:SS`, or a whole number of seconds. Unit suffixes such as `30m` are not converted (`30m` is 30 seconds)
 
-These parameters are accepted and have no effect: `max_emotion`, `speech_timeout`, `verbose_logs`, `inner_dialog_synced`, `max_response_tokens`, `prompt.confidence`, `post_prompt.confidence`.
+These parameters are accepted and have no effect: `max_emotion`, `speech_timeout`, `verbose_logs`, `inner_dialog_synced`, `max_response_tokens`, `prompt.confidence`, `post_prompt.confidence`. `params.languages_enabled` also has no effect: `languages` and `multilingual` turn on because they are set, and `false` does not turn either off.
 
 ### Voice Selection
 
@@ -165,7 +165,9 @@ If the agent interrupts callers or leaves dead air, that is the knob — see [Tu
 
 ### Multi-Language Support
 
-`languages` is a fixed set: each entry has one voice. `code: multi` turns on code-switching mode. Outside that mode, `multi` is an ordinary language code. The agent still answers in that entry's single voice. Answering in the caller's language requires `ai.multilingual`.
+`languages` is a fixed set: each entry has one voice. The agent opens in the first entry's language and switches to another listed language only when the caller asks. The voice and the code speech recognition listens for change with that entry.
+
+`code: multi` turns on code-switching recognition for that entry. The agent still answers in that entry's single voice and does not move to another entry, so use it as the only `languages` entry. Outside that mode, `multi` is an ordinary language code. Answering in the language of each turn requires `ai.multilingual`.
 
 ```yaml
 - ai:
@@ -180,6 +182,10 @@ If the agent interrupts callers or leaves dead air, that is the knob — see [Tu
 ### Multilingual — switching language mid-call
 
 `languages` configures a **fixed set**. `multilingual` (shipped 2026-08-19) continuously detects the other party's language and switches TTS voice and language when it changes.
+
+Speech recognition reports the language of each caller turn. On a change, the model is told the new language and the voice switches to that language's entry. The prompt does not need to name languages.
+
+With the default recognizer, that detection covers `en`, `es`, `fr`, `de`, `hi`, `ru`, `pt`, `ja`, `it`, and `nl`. A code in `allowed` or `languages` that the recognizer does not support, or no voice on the `default` entry and none on the first listed language, means multilingual mode does not start and the agent speaks a single English voice.
 
 **They are mutually exclusive.** Per the docs: *"`multilingual` and `languages` are mutually exclusive. If both are set, SignalWire uses `multilingual` and ignores `languages` entirely."* Setting both does not merge them and does not error — `languages` is simply dropped. This is the first thing people get wrong.
 
@@ -201,14 +207,14 @@ ai:
         voice: gcloud.fr-FR-Neural2-B
 ```
 
-Note the `language: default` entry — that is the fallback, not a language code.
+Note the `language: default` entry — that is the fallback, not a language code. It is the voice the call opens with and the voice for any detected language without its own entry. A single `default` entry keeps that voice for every language.
 
 **Top-level keys:**
 
 | Key | Type | Default |
 |-----|------|---------|
 | `languages` | object[] | required |
-| `allowed` | string[] | — (restricts which languages may be switched to) |
+| `allowed` | string[] | omit: any language the recognizer detects |
 | `engine` | string | `deepgram` |
 | `model` | string | `nova-3` |
 | `provider` | string | — |
@@ -220,12 +226,14 @@ Note the `language: default` entry — that is the fallback, not a language code
 
 `engine` and `model` here select the **recognizer**, not the TTS voice — TTS is per-language inside `languages[]`.
 
+Omit `allowed` to follow any language the recognizer detects. Speech outside that list is still transcribed and answered; the agent keeps its current language. `start_language` is the spoken language before the caller talks. The opening voice is the `default` entry, so give that entry the voice for `start_language`.
+
 **Inside `languages[]`:**
 
 | Field | Type | Notes |
 |-------|------|-------|
 | `language` | string, required | Language code, or `default` for the fallback |
-| `voice` | string | TTS voice spec |
+| `voice` | string | TTS voice spec. Optional; an entry that omits it uses the `default` voice |
 | `model` | string | TTS model |
 | `engine` | string | **Deprecated** — put the engine in the `voice` spec instead (`elevenlabs.maria`) |
 | `params` | object | Per-voice tuning, e.g. ElevenLabs `stability` and `similarity` |
@@ -240,7 +248,9 @@ Note the `language: default` entry — that is the fallback, not a language code
 }}}
 ```
 
-`min_switch_words` is the hysteresis knob: how many words in the new language before the agent commits to switching. Lower it for snappier switching, raise it if the agent flips language on a stray loanword.
+`min_switch_words` (default `2`) is how many words a turn needs before the language can switch. A value below `1` is treated as `2`. A turn the recognizer is not confident about does not switch, however long it is.
+
+On `multilingual`, a plain array for `fillers` or `function_fillers` is treated as `auto`: those phrases are translated into a language that has no entry of its own. An object is spoken verbatim per language code, and an `auto` key in it is translated the same way. That translation is done the first time a language needs it and reused for the rest of the call. Language-keyed filler maps, including a SWAIG function's `fillers`, resolve the current language, then `auto`, then `default`, with or without `multilingual`. Under `languages`, the current language is the active entry's `code`. `auto` is not translated when that code is `multi`. `turn_fillers` are never translated.
 
 ## SWAIG (SignalWire AI Gateway)
 
