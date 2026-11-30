@@ -119,6 +119,8 @@ def extract_defaults(md: str) -> list[tuple[str, str]]:
     out = []
     current = None
     for line in _prose(md).splitlines():
+        if line.startswith("#") or REST_FIELD.match(line):
+            current = None  # a heading or a REST field ends the previous property's scope
         prop = SWML_PROP.match(line)
         if prop:
             current = _leaf(prop.group(1))
@@ -133,6 +135,11 @@ def extract_defaults(md: str) -> list[tuple[str, str]]:
 
 def _word(token: str) -> re.Pattern:
     return re.compile(rf"(?<![\w\-]){re.escape(token)}(?![\w\-])")
+
+
+def _endpoint(token: str) -> re.Pattern:
+    """Like _word, but `GET /a` must not match inside `GET /a/{id}`."""
+    return re.compile(rf"(?<![\w\-]){re.escape(token)}(?![\w\-/{{])")
 
 
 def _code(text: str) -> list[str]:
@@ -182,6 +189,8 @@ def coverage(sources: list[str], condensed: str) -> Coverage:
     for kind, tokens in wanted.items():
         if kind == "fields":
             report.missing[kind] = {t for t in tokens if not _in_code(t, condensed)}
+        elif kind == "endpoints":
+            report.missing[kind] = {t for t in tokens if not _endpoint(t).search(condensed)}
         else:
             report.missing[kind] = {t for t in tokens if not _word(t).search(condensed)}
 
@@ -206,6 +215,10 @@ def changed_pages(manifest: dict, fresh: dict[str, str]) -> dict[str, list[str]]
 
 
 def stamp_freshness(skill_md: str, day: str) -> str:
+    # A malformed date would stop FRESHNESS matching, so every later stamp would fail.
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", day):
+        raise ValueError(f"not a YYYY-MM-DD date: {day!r}")
+    date.fromisoformat(day)
     if not FRESHNESS.search(skill_md):
         raise ValueError("SKILL.md has no 'verified against live docs: YYYY-MM-DD' (or 'never') line")
     return FRESHNESS.sub(rf"\g<1>{day}", skill_md)

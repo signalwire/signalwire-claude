@@ -405,3 +405,33 @@ def test_check_reports_404_page_as_removed(tmp_path, monkeypatch, capsys):
 
 if __name__ == "__main__":
     sys.exit(pytest.main([__file__, "-q"]))
+
+
+def test_coverage_catches_dropped_list_endpoint_when_get_by_id_remains():
+    source = "GET https://example.signalwire.com/api/q\n\nGET https://example.signalwire.com/api/q/{id}\n"
+    endpoints = dm.extract_identifiers(source)["endpoints"]
+    condensed = "".join(f"- `GET {e.split()[1].split('/api')[0]}/api/q/{{id}}`\n" for e in endpoints)
+    report = dm.coverage([source], condensed)
+    assert not report.ok
+    assert any("/api/q" in e and "{id}" not in e for e in report.missing["endpoints"])
+
+
+def test_default_line_after_a_heading_is_not_filed_under_an_earlier_property():
+    source = (
+        "**`a`** `int` default: 5\n\n"
+        "## Response\n\n"
+        "- `limit` (integer)\n"
+        "**Default:** 50\n"
+    )
+    assert ("a", "50") not in dm.extract_defaults(source)
+
+
+def test_default_line_after_a_rest_field_is_not_filed_under_an_earlier_property():
+    source = "**`a`** `int` default: 5\n- `limit` (integer)\n**Default:** 50\n"
+    assert ("a", "50") not in dm.extract_defaults(source)
+
+
+@pytest.mark.parametrize("day", ["2026-1-5", "yesterday", "2026-13-01", "20260105"])
+def test_stamp_rejects_a_malformed_date(day):
+    with pytest.raises(ValueError):
+        dm.stamp_freshness("Bundled docs verified against live docs: never\n", day)

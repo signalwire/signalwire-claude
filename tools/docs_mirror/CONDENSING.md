@@ -5,7 +5,7 @@ These instructions are for the agent that keeps the skill in step with the live 
 - **Reference pages are condensed** into `skills/signalwire/docs/`. These are the SWML reference, the REST API reference, and the Call Flow Builder reference, listed in `pages.txt`.
 - **Everything else is written by hand** into the skill's own files: guides, platform pages, compliance and carrier rules, voice catalogs, and best-practice pages, listed in `watch.txt`. These pages aren't condensed, but they hold facts, limits, and procedures a developer needs, so a change to one is a change the skill has to pick up. See [Docs outside the reference](#docs-outside-the-reference).
 
-The mechanical steps (fetching, hashing, the coverage check, the freshness date) are in `docs_mirror.py`, in the same directory as this file.
+The mechanical steps (fetching, hashing, the coverage check, the freshness date) are in `docs_mirror.py`, in the same directory as this file. Run every command below from the repository root. The paths assume it, and the raw-page cache is only ignored by git at `tools/docs_mirror/cache/`.
 
 Each condensed file lives at the path of its live URL under `skills/signalwire/docs/`: `https://signalwire.com/docs/swml/reference/calling/connect.md` becomes `skills/signalwire/docs/swml/reference/calling/connect.md`. REST resources are the exception (see below).
 
@@ -86,13 +86,13 @@ Treat these as a payload schema. Give when the webhook is sent and what triggers
 
 ## Verify before writing
 
-1. Run `docs_mirror.py coverage --condensed <file> <source.md>...`. It fails when the file is missing a field, an allowed value, an endpoint, a status code, or a short literal default named in the source. Fix every failure by restoring the fact, not by working around the check.
+1. Run `tools/docs_mirror/docs_mirror.py coverage --condensed <file> <source.md>...`. It fails when the file is missing a field, an allowed value, an endpoint, a status code, or a short literal default named in the source. Fix every failure by restoring the fact, not by working around the check.
 2. Then read the source again from top to bottom. The coverage check sees names, values, endpoints, status codes, and short literal defaults. Check these by hand, because it cannot:
    - Every constraint, warning, and behavior sentence, such as "a number without `+` is rejected".
    - Descriptive defaults ("Based on SignalWire settings", "Inherits the top-level timeout, then 60 seconds") and defaults that appear only in prose ("by default, only `ended`").
    - That each allowed value is listed under the right field. The check only confirms a value appears somewhere in the file.
    - Differences between modes or object paths that share a parameter name.
-3. Record the token counts before and after (`docs_mirror.py tokens`).
+3. Record the token counts before and after (`tools/docs_mirror/docs_mirror.py tokens <file>...`).
 
 ## Docs outside the reference
 
@@ -129,8 +129,8 @@ Two more files hold the state between runs:
 - `manifest.json` records the hash of each page as last processed, for both lists. Commit it.
 - `cache/` holds the raw pages from the latest fetch. It is ignored by git; delete it whenever you like.
 
-- **Daily:** run `docs_mirror.py check --manifest manifest.json --urls-file pages.txt --urls-file watch.txt`. Always pass both lists: a page in the manifest but in neither list is reported as removed.
-  - For each changed or new page in `pages.txt`, run `docs_mirror.py fetch --out cache --manifest manifest.json <url>`, re-condense it from the copy in `cache/`, and verify it.
+- **Daily:** run `tools/docs_mirror/docs_mirror.py check --manifest tools/docs_mirror/manifest.json --urls-file tools/docs_mirror/pages.txt --urls-file tools/docs_mirror/watch.txt`. Always pass both lists: a page in the manifest but in neither list is reported as removed.
+  - For each changed or new page in `pages.txt`, run `tools/docs_mirror/docs_mirror.py fetch --out tools/docs_mirror/cache --manifest tools/docs_mirror/manifest.json <url>`, re-condense it from the copy in `tools/docs_mirror/cache/`, and verify it.
   - For each changed or new page in `watch.txt`, fetch it the same way and update the hand-written files as described in [Docs outside the reference](#docs-outside-the-reference).
   - Fetch updates the page's hash in the manifest, so fetch only pages you are about to handle. If a page fails verification or you can't finish it, restore its manifest entry so the next run picks it up again.
   - Compare the product indexes (the `llms.txt` files) with both lists to find new pages, and add each one to the list it belongs in.
@@ -147,7 +147,7 @@ Two more files hold the state between runs:
   For an exact parameter name, default, allowed value, endpoint, or payload field, use the first of these you can: the SignalWire MCP server, the live page fetched with `curl -sL <url>.md`, or the copy in `docs/`. If the date above is more than two weeks old, confirm what you take from `docs/` against the live page when you can, or tell the user which details to check.
   ```
 
-- **Stamping the date:** SKILL.md carries the line `Bundled docs verified against live docs: YYYY-MM-DD` (`never` until the first run). It means "last confirmed against the live docs", not "last changed". Run `docs_mirror.py stamp skills/signalwire/SKILL.md <today>` on a run that passes every check and commits changes, and at least once a week otherwise. Every change to SKILL.md produces a plugin release, so don't stamp a run that changes nothing else unless the date is a week old.
+- **Stamping the date:** SKILL.md carries the line `Bundled docs verified against live docs: YYYY-MM-DD` (`never` until the first run). It means "last confirmed against the live docs", not "last changed". Run `tools/docs_mirror/docs_mirror.py stamp skills/signalwire/SKILL.md <today>` on a run that passes every check and commits changes, and at least once a week otherwise. Every change to SKILL.md produces a plugin release, so don't stamp a run that changes nothing else unless the date is a week old.
 - **When a skipped page changes substantially:** check it against the scope rule again, because it may now hold facts.
 - **Quarterly:** check every page in the product indexes against the scope rule to catch restructuring.
 
