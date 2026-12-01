@@ -1,6 +1,6 @@
 {
   "mcpServers": {
-    "signalwire": {
+    "mcp": {
       "type": "http",
       "url": "https://mcp.signalwire.com/mcp"
     }
