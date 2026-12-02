@@ -155,10 +155,10 @@ def test_coverage_passes_when_everything_present():
 # connect
 - `to` string, required
 - `timeout` int, default 60
-- `call_state_events` string[], default [ended]; values: created, ringing, answered, ended
-- `encryption` default optional; mandatory|optional|forbidden
+- `call_state_events` string[], default [ended]; values: `created`, `ringing`, `answered`, `ended`
+- `encryption` default optional; `mandatory` | `optional` | `forbidden`
 - `codecs` default from settings
-- `convo[].role` user|assistant
+- `convo[].role` `user` | `assistant`
 """
     report = dm.coverage([SWML_PAGE], condensed)
     assert report.ok, report.render()
@@ -196,7 +196,7 @@ def test_coverage_across_multiple_sources():
     other = REST_PAGE.replace("POST", "DELETE").replace("/queues", "/queues/{id}")
     condensed = """\
 POST /api/relay/rest/queues ; DELETE /api/relay/rest/queues/{id} ; 201, 400
-`name` `max_size` `error` `direction` inbound outbound
+`name` `max_size` `error` `direction` `inbound` `outbound`
 """
     report = dm.coverage([REST_PAGE, other], condensed)
     assert report.ok, report.render()
@@ -670,6 +670,100 @@ def test_local_path_outside_docs_stays_relative():
     assert dm.local_path("https://signalwire.com/llms.txt") == "llms.txt.md"
     assert dm.local_path("https://signalwire.com/docs/swml/llms.txt") == "swml/llms.txt.md"
 
+
+
+# Round 3 review
+
+def test_rest_field_default_is_extracted():
+    page = (
+        "- `volume` (double, optional, default: 0) — Volume.\n"
+        "- `direction` (enum, optional, default: listen)\n"
+        "- `name` (string, required) — The name.\n"
+    )
+    assert sorted(dm.extract_defaults(page)) == [("direction", "listen"), ("volume", "0")]
+
+
+def test_values_must_appear_in_code():
+    source = "**`mode`** `string`\n\nPossible values: `all`, `none`, `both`\n"
+    condensed = "- `mode` string, default all. Use for all/both/none cases\n"
+    assert {"all", "none", "both"} <= dm.coverage([source], condensed).missing["values"]
+    assert dm.coverage([source], "- `mode` string — values: `all` | `none` | `both`\n").ok
+
+
+def test_default_stated_only_in_an_example_is_reported():
+    source = "**`x.timeout`** `int` — default: 60\n\n**`x.retries`** `int` — default: 3\n"
+    condensed = "```yaml\nx:\n  timeout: 10\n  retries: 5\n```\n"
+    bad = dm.coverage([source], condensed).bad_defaults
+    assert ("x.timeout", "60") in bad and ("x.retries", "3") in bad
+
+
+def test_indented_fence_in_source_is_not_prose():
+    page = "Example:\n\n   ```yaml\n   - **`fake.prop`** `string` — default: 9\n   ```\n"
+    assert "prop" not in dm.extract_identifiers(page)["fields"]
+    assert dm.extract_defaults(page) == []
+
+
+def test_endpoint_written_with_host_counts():
+    condensed = "POST https://{Your_Space_Name}.signalwire.com/api/relay/rest/queues\n"
+    assert dm.coverage([REST_PAGE], condensed).missing["endpoints"] == set()
+
+
+def test_capitalised_inline_default_is_extracted():
+    assert dm.extract_defaults("**`x.timeout`** `int` — Default: 60\n") == [("x.timeout", "60")]
+
+
+def test_placeholder_table_cells_are_not_values():
+    page = "| Field | Value |\n|---|---|\n| Space | `<YOUR_SPACE>` |\n| Voice | `rachel` |\n"
+    values = dm.extract_identifiers(page)["values"]
+    assert "rachel" in values and "<YOUR_SPACE>" not in values
+
+
+def test_property_own_line_wins_over_a_cross_reference():
+    source = "**`x.timeout`** `int` — default: 60\n"
+    condensed = "- `timeout` int, default 30\n- `y` int — by default waits `timeout` (60) then hangs up\n"
+    assert ("x.timeout", "60") in dm.coverage([source], condensed).bad_defaults
+
+
+@pytest.mark.parametrize("url", [
+    "https://signalwire.com/docs/../../etc/passwd",
+    "https://signalwire.com/docs/a.md?lang=py",
+])
+def test_local_path_rejects_unsafe_or_ambiguous_urls(url):
+    with pytest.raises(dm.BadURL):
+        dm.local_path(url)
+
+
+def test_longer_fence_wraps_shorter_fences():
+    text = "````md\n```yaml\nfoo: 1\n```\n````\n`bar`"
+    assert dm._code(text) == ["```yaml", "foo: 1", "```", "bar"]
+
+
+def test_unclosed_rest_parenthesis_does_not_hide_the_next_field():
+    page = "- `name` (string, required — see note\n- `max_size` (int)\n"
+    assert {"name", "max_size"} <= dm.extract_identifiers(page)["fields"]
+
+
+def test_inline_triple_backtick_span_does_not_open_a_fence():
+    page = "```js```\n\n**`x`** `int` — default: 5\n"
+    assert dm.extract_defaults(page) == [("x", "5")]
+
+
+def test_unclosed_fence_leaves_the_rest_as_prose():
+    page = "```yaml\nfoo: 1\n\n**`x`** `int` — default: 5\n"
+    assert dm.extract_defaults(page) == [("x", "5")]
+
+
+def test_own_line_without_a_default_is_not_rescued_by_a_cross_reference():
+    source = "**`x.timeout`** `int` — default: 60\n"
+    condensed = "- `timeout` int\n- `y` waits `timeout`, by default 60\n"
+    assert ("x.timeout", "60") in dm.coverage([source], condensed).bad_defaults
+
+
+def test_record_rejects_a_bad_url_cleanly(tmp_path):
+    with pytest.raises(SystemExit) as e:
+        dm.main(["record", "--cache", str(tmp_path), "--manifest", str(tmp_path / "m.json"),
+                 "https://signalwire.com/docs/a.md?x=1"])
+    assert "a.md?x=1" in str(e.value.code)
 
 if __name__ == "__main__":
     sys.exit(pytest.main([__file__, "-q"]))

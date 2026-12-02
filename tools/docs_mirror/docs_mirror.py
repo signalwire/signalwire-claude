@@ -37,10 +37,10 @@ from pathlib import Path
 from urllib.parse import unquote, urlparse
 
 BOILERPLATE = re.compile(r"^> (This page is for|Fetch clean Markdown)\b.*\n?", re.M)
-FENCE = re.compile(r"^```.*?^```[^\n]*\n?", re.M | re.S)
+FENCE = re.compile(r"^\s*(`{3,})")
 # Anchored so a bold code span mentioned mid-sentence is not taken for a property.
 SWML_PROP = re.compile(r"^\s*(?:[-*]\s+)?\*\*`([^`]+)`\*\*\s+`[^`]+`(.*)$", re.M)
-REST_FIELD = re.compile(r"^\s*[-*]\s+`([A-Za-z_][\w\-]*)`\s+\(", re.M)
+REST_FIELD = re.compile(r"^\s*[-*]\s+`([A-Za-z_][\w\-]*)`\s+\(([^)\n]*)\)?", re.M)
 VALUE_TRIGGER = re.compile(
     r"\b(allowed|possible|supported|valid)\b[^`]*?\b(values?|names?|codecs?)\b", re.I
 )
@@ -52,11 +52,13 @@ BOLD_VARIABLE = re.compile(r"\*\*([a-z][a-z0-9_]*):\*\*", re.M)
 CODE_SPAN = re.compile(r"`([^`]+)`")
 ENDPOINT = re.compile(r"^(GET|POST|PUT|PATCH|DELETE)\s+(\S+)", re.M)
 STATUS = re.compile(r"^#{2,4}\s+([1-5]\d\d)\b", re.M)
-DEFAULT = re.compile(r"\bdefault:\s*(.+)$")
+DEFAULT = re.compile(r"\bdefault:\**\s*(.+)$", re.I)
 DEFAULT_LINE = re.compile(r"^\*\*Default:\*\*\s*(.+)$")
 # A condensed line that states a default. Looser than the two above: condensed files
 # write "default 60" or "(default: 60)" in free form.
 STATES_DEFAULT = re.compile(r"\bdefaults?\b", re.I)
+# The code span a condensed line starts with: the name of the property the line describes.
+OWN_NAME = re.compile(r"^\s*(?:[-*]\s+)?`([^`]+)`")
 FRESHNESS = re.compile(r"(verified against live docs: )(\d{4}-\d{2}-\d{2}|never)")
 SINGLE_TOKEN = re.compile(r"^[\w.+\-@:/]+$")
 RETRY_DELAY = 2  # seconds before the one retry of a page that failed to load
@@ -68,8 +70,31 @@ def strip_boilerplate(md: str) -> str:
     return BOILERPLATE.sub("", md).lstrip("\n")
 
 
+def _lines(text: str):
+    """(kind, line) for each line: "fence" for a fence delimiter, "code" inside a fenced
+    block, "prose" otherwise. A fence closes only on a fence at least as long as the one
+    that opened it, so a ```` block can wrap ``` blocks. A line with more backticks after
+    the opening run (```js```) is inline code, not a fence, and a fence that never closes
+    leaves the rest of the text as prose."""
+    open_len, block = 0, []
+    for line in text.splitlines():
+        fence = FENCE.match(line)
+        if not open_len and fence and "`" not in line[fence.end():]:
+            open_len, block = len(fence.group(1)), [line]
+        elif open_len and fence and len(fence.group(1)) >= open_len and not line.strip().strip("`"):
+            yield "fence", block[0]
+            yield from (("code", l) for l in block[1:])
+            yield "fence", line
+            open_len, block = 0, []
+        elif open_len:
+            block.append(line)
+        else:
+            yield "prose", line
+    yield from (("prose", l) for l in block)
+
+
 def _prose(md: str) -> str:
-    return FENCE.sub("", strip_boilerplate(md))
+    return "\n".join(line for kind, line in _lines(strip_boilerplate(md)) if kind == "prose")
 
 
 def _leaf(name: str) -> str:
@@ -79,11 +104,11 @@ def _leaf(name: str) -> str:
 def _value(token: str) -> str | None:
     """The enum value a code span names, or None when it isn't one.
 
-    Quotes around a value are dropped. Property paths (`a[].b`) and prefixes (`X-`)
-    are not values. Grouped numbers (`1,000`) are: they bound allowed ranges.
+    Quotes around a value are dropped. Property paths (`a[].b`), prefixes (`X-`) and
+    placeholders (`<YOUR_SPACE>`) are not values. Grouped numbers (`1,000`) are: they bound allowed ranges.
     """
     token = re.sub(r"^([\"'])(.+)\1$", r"\2", token)
-    if not token or " " in token or "[]" in token or token.endswith("-"):
+    if not token or " " in token or "[]" in token or token.endswith("-") or re.fullmatch(r"<[^>]+>", token):
         return None
     return token
 
@@ -105,7 +130,7 @@ def _table_cells(text: str) -> list[str]:
 def extract_identifiers(md: str) -> dict[str, set[str]]:
     text = _prose(md)
     fields = {_leaf(m.group(1)) for m in SWML_PROP.finditer(text)}
-    fields |= set(REST_FIELD.findall(text))
+    fields |= {m.group(1) for m in REST_FIELD.finditer(text)}
     fields |= set(BOLD_VARIABLE.findall(text))
 
     values: set[str] = set()
@@ -161,10 +186,9 @@ def extract_defaults(md: str) -> list[tuple[str, str]]:
     out = []
     current = None
     for line in _prose(md).splitlines():
-        if line.startswith("#") or REST_FIELD.match(line):
-            current = None  # a heading or a REST field ends the previous property's scope
-        prop = SWML_PROP.match(line)
-        if prop:
+        if line.startswith("#"):
+            current = None  # a heading ends the previous property's scope
+        if prop := SWML_PROP.match(line) or REST_FIELD.match(line):
             current = _path(prop.group(1))
             d = DEFAULT.search(prop.group(2))
         else:
@@ -181,34 +205,38 @@ def _word(token: str) -> re.Pattern:
 
 
 def _endpoint(token: str) -> re.Pattern:
-    """Like _word, but `GET /a` must not match inside `GET /a/{id}`."""
-    return re.compile(rf"(?<![\w\-]){re.escape(token)}(?![\w\-/{{])")
+    """`GET /a`, also written with a host (`GET https://{Your_Space_Name}.signalwire.com/a`),
+    but not matching inside `GET /a/{id}`."""
+    verb, path = token.split(" ", 1)
+    return re.compile(rf"(?<![\w\-]){verb}\s+(?:https?://[^\s/]+)?{re.escape(path)}(?![\w\-/{{])")
 
 
 def _code(text: str) -> list[str]:
     """Fenced block bodies plus inline code spans, matched one line at a time."""
-    code, in_fence = [], False
-    for line in text.splitlines():
-        if line.lstrip().startswith("```"):
-            in_fence = not in_fence
-        elif in_fence:
+    code = []
+    for kind, line in _lines(text):
+        if kind == "code":
             code.append(line)
-        else:
+        elif kind == "prose":
             code += CODE_SPAN.findall(line)
     return code
 
 
 def _default_holders(path: str, lines: list[tuple[str, list[str]]]) -> list[str]:
     """Lines (given with their code spans) that name the property by its full path,
-    or by its leaf name standing alone. When some of them state a default, only those.
+    or by its leaf name standing alone. Narrowed, in order of preference, to the lines that
+    start with the property's name and state a default, then any that start with its name,
+    then any that state a default, so a cross-reference can't vouch for the value.
 
     A leaf inside some other dotted path (`b.id` when looking for `a.id`) doesn't count,
     so a default written on a sibling's line is caught.
     """
     full, bare = _word(path), re.compile(rf"(?<![\w\-.]){re.escape(_leaf(path))}(?![\w\-.\[])")
-    holders = [l for l, spans in lines if any(full.search(s) or bare.search(s) for s in spans)]
+    names = lambda s: bool(full.search(s) or bare.search(s))
+    holders = [l for l, spans in lines if any(map(names, spans))]
+    own = [l for l in holders if (m := OWN_NAME.match(l)) and names(_path(m.group(1)))]
     stating = [l for l in holders if STATES_DEFAULT.search(l)]
-    return stating or holders
+    return [l for l in own if l in stating] or own or stating or holders
 
 
 @dataclass
@@ -245,7 +273,7 @@ def coverage(sources: list[str], condensed: str, names: list[str] | None = None)
 
     spans = _code(condensed)
     for kind, tokens in wanted.items():
-        if kind == "fields":
+        if kind in ("fields", "values"):
             report.missing[kind] = {t for t in tokens if not any(map(_word(t).search, spans))}
         elif kind == "endpoints":
             report.missing[kind] = {t for t in tokens if not _endpoint(t).search(condensed)}
@@ -255,7 +283,7 @@ def coverage(sources: list[str], condensed: str, names: list[str] | None = None)
     lines = [(l, _code(_path(l))) for l in condensed.splitlines()]
     for name, value in sorted(defaults):
         holders = _default_holders(name, lines)
-        if holders and not any(_word(value).search(l) for l in holders):
+        if not any(_word(value).search(l) for l in holders):  # no holder: stated only in an example, or not at all
             report.bad_defaults.append((name, value))
     return report
 
@@ -321,10 +349,17 @@ def fetch(url: str) -> str:
     return _get(url)
 
 
-def _get(url: str) -> str:
+def _check_url(url: str) -> None:
+    """Refuse a URL that isn't http(s), or that local_path can't map to one file under the cache."""
     parts = urlparse(url)
     if parts.scheme not in ("http", "https") or not parts.netloc:
         raise BadURL(f"not an http(s) URL: {url}")
+    if parts.query or ".." in parts.path.split("/"):
+        raise BadURL(f"URL with a query or '..' segment: {url}")
+
+
+def _get(url: str) -> str:
+    _check_url(url)
     req = urllib.request.Request(url, headers={"Accept": "text/markdown", "User-Agent": "signalwire-skill-docs-mirror/1.0"})
     with urllib.request.urlopen(req, timeout=30) as r:
         if r.geturl() != url:
@@ -385,6 +420,7 @@ def fetch_hashes(urls: list[str]) -> dict:
 
 
 def local_path(url: str) -> str:
+    _check_url(url)
     path = urlparse(url).path.removeprefix("/docs/").lstrip("/")
     return path if path.endswith(".md") else path + ".md"
 
@@ -424,7 +460,10 @@ def main(argv: list[str]) -> int:
         return 1 if failed else 0
     elif a.cmd == "record":
         cache, manifest_path = Path(a.cache), Path(a.manifest)
-        missing = [u for u in a.urls if not (cache / local_path(u)).exists()]
+        try:
+            missing = [u for u in a.urls if not (cache / local_path(u)).exists()]
+        except BadURL as e:
+            sys.exit(str(e))
         if missing:
             sys.exit("not fetched, so nothing to record: " + ", ".join(missing))
         manifest = read_manifest(manifest_path)

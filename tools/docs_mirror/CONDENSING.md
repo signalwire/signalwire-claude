@@ -52,11 +52,11 @@ Source: https://signalwire.com/docs/swml/reference/calling/connect.md
 
 A file condensed from several pages lists each one, and each endpoint block repeats its own source URL.
 
-Write one line per parameter, with its name in backticks and its type, required or default, and allowed values on that same line. The coverage check only counts a parameter as present when its name is inside backticks, and only counts a default when it is on a line that names the parameter in backticks. A default that the source gives on its own line (`**Default:** …`) goes on the parameter's line.
+Write one line per parameter, with its name in backticks and its type, required or default, and allowed values on that same line. The coverage check only counts a parameter or an allowed value as present when it is inside backticks, and checks a default on the line that starts with the parameter's name. A default that the source gives on its own line (`**Default:** …`) goes on the parameter's line. A default shown only in a fenced example doesn't count.
 
 ```
 - `timeout` int, default 60 — seconds to wait for an answer
-- `encryption` string, default optional — values: mandatory | optional | forbidden
+- `encryption` string, default optional — values: `mandatory` | `optional` | `forbidden`
 - `to` string, required — E.164 with leading `+` (without it: rejected), `sip:`/`sips:` URI, Resource Address path, `queue:<name>`, `call:<call_id>`, or `stream:wss://…` (`ws://` rejected). `queue:`/`call:`/`stream:` must be lowercase.
 ```
 
@@ -77,7 +77,7 @@ Write the REST base URL as `https://{Your_Space_Name}.signalwire.com`. The sourc
 Condense every endpoint of one resource (create, get, list, update, delete) into a single file, for example `docs/apis/rest/queues.md`:
 
 1. The resource object schema, once.
-2. One block per endpoint: method and path, source URL, API token scope, request parameters, and the response, written as "returns the queue object" when it matches the schema. Spell out only the ways an endpoint differs from the others, such as paging fields on list or which fields update accepts.
+2. One block per endpoint: method and path (`GET /api/relay/rest/queues`, or with the base URL in front of the path), source URL, API token scope, request parameters, and the response, written as "returns the queue object" when it matches the schema. Spell out only the ways an endpoint differs from the others, such as paging fields on list or which fields update accepts.
 3. Errors and status codes, once, noting any endpoint that differs.
 
 ## Webhook payload pages

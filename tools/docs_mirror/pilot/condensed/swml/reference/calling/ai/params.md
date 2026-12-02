@@ -10,12 +10,12 @@ Source: https://signalwire.com/docs/swml/reference/calling/ai/params.md
 - `app_name` string, default swml app — identifier included in webhook payloads (`post_prompt_url`, SWAIG function calls)
 - `conscience` string — prompt that binds the agent to its purpose; reinforces behavior and guardrails after SWAIG function calls and throughout the conversation
 - `convo` object[] — conversation history injected at startup (seed context or example interactions)
-  - `convo[].role` string, required — values: user | assistant | system
+  - `convo[].role` string, required — values: `user` | `assistant` | `system`
   - `convo[].content` string, required — message text
   - `convo[].lang` string, default en — ISO language code (`en`, `en-US`, `es`, `fr`, `de`, …)
 - `conversation_id` string — identifies a conversation for `check_for_input` and `save_conversation`
 - `conversation_sliding_window` integer — size of the sliding window limiting how much history is sent to the model
-- `direction` string, default the natural direction of the call — forces call direction; values: inbound | outbound
+- `direction` string, default the natural direction of the call — forces call direction; values: `inbound` | `outbound`
 - `double_turns` boolean, default false — before each reply a smaller planning model reviews the conversation and available functions and gives the agent a short directive. The reply waits for the plan: adds latency to every turn. Planning model is `utility_model` if set, otherwise `ai_model`. Billed separately from the agent's per-minute rate. To cover the wait, set `double_turn_fillers` on each `languages` entry (https://signalwire.com/docs/swml/reference/calling/ai/languages.md).
 - `enable_inner_dialog` boolean, default false — runs a separate background AI process that analyzes the conversation and feeds real-time insights to the main agent
 - `enable_pause` boolean, default false — auto-adds a `pause_conversation` function the AI calls when the user says "hold on"/"wait"/"pause"; while paused the agent stays silent until the user speaks `ai_name`. Cannot be used with `speak_when_spoken_to`.
@@ -31,7 +31,7 @@ Source: https://signalwire.com/docs/swml/reference/calling/ai/params.md
 - `local_tz` string, default US/Central — IANA TZ ID (https://en.wikipedia.org/wiki/List_of_tz_database_time_zones)
 - `redact_prompt` string — plain-language description of sensitive content to redact from everything the platform records or transmits: logs, events, webhook payloads, call timeline, post-conversation `call_log` and `raw_call_log`. E.g. `"credit card numbers, social security numbers, and full names"`. Redacted content becomes `----`. Set to enable; omit to leave redaction off. The caller still hears content in full and **the AI still receives the real text** — protects what is recorded/transmitted, not what the AI processes. Redaction can occasionally miss content; a safeguard, not an absolute guarantee.
 - `save_conversation` boolean, default false — send a conversation summary after the call ends. Requires `post_prompt_url` (https://signalwire.com/docs/swml/reference/calling/ai.md) and `conversation_id`. Eliminates need for a `post_prompt` in the `ai` parameters. Separately, an agent that starts with a `conversation_id` asks `post_prompt_url` for the summary stored for that ID and resumes the conversation with it; reply format: "responding to post prompt requests" in https://signalwire.com/docs/swml/reference/calling/ai.md
-- `summary_mode` string — values: "string" | "original"
+- `summary_mode` string — values: `"string"` | `"original"`
 - `thinking_model` string, default Value of ai_model parameter — model used for thinking
 - `utility_model` string, default Value of ai_model parameter — model for lightweight background tasks such as redaction (`redact_prompt`) and transcription cleanup (`auto_correct`); these run while the caller waits, so choose a small fast model (e.g. `gpt-4o-mini`, `gpt-4.1-mini`, `gpt-4.1-nano`). An unrecognized model value is ignored and the main model is used.
 - `transfer_summary` boolean, default false — pass a conversation summary from one AI agent to another (e.g. between support agents in two departments)
@@ -77,7 +77,7 @@ Source: https://signalwire.com/docs/swml/reference/calling/ai/params.md
 - `barge_functions` boolean, default false — allow functions during barging; when `false`, functions don't execute while the user is speaking
 - `barge_match_string` string — string or regular expression defining barge behavior (e.g. stop when the word "hippopotamus" is input)
 - `barge_min_words` integer — words that must be input before barge triggers; `1`–`99`
-- `enable_barge` string — when the user can interrupt; values: "complete" | "partial" | "all" | boolean. `false` disables barging.
+- `enable_barge` string — when the user can interrupt; values: `"complete"` | `"partial"` | `"all"` | boolean. `false` disables barging.
 - `interrupt_on_noise` boolean, default false — barges the agent on any sound longer than 1 second; threshold can't be changed
 - `interrupt_prompt` string — prompt to help the agent respond to interruptions. Default: "The user didn't wait for you to finish responding and started talking over you. As part of your next response, make a comment about how you were both talking at the same time and verify you properly understand what the user said."
 - `transparent_barge` boolean, default true — agent doesn't respond while the user speaks over it; waits for the user to finish. Any attempt the LLM makes to barge is ignored and scraped from conversation logs.
@@ -151,7 +151,7 @@ Source: https://signalwire.com/docs/swml/reference/calling/ai/params.md
 
 - `max_response_tokens` integer — has no effect, can be omitted; does not limit response length
 - `persist_global_data` boolean, default true — `global_data` persists across multiple AI agent invocations within the same call
-- `pom_format` string, default markdown — format for structured prompts sent to the model; values: markdown | xml
+- `pom_format` string, default markdown — format for structured prompts sent to the model; values: `markdown` | `xml`
 - `swaig_post_swml_vars` boolean | array, default false — include SWML variables in SWAIG webhook payloads: `true` = all; array of strings = only those variable names
 - `turn_detection_min_length` integer, default 0 — min transcript characters before punctuation alone can end the caller's turn (raise so a back-channel like "Uh-huh." with a full stop doesn't end an unfinished turn); `0`–`1000`, `0` = any length. In `both` mode the acoustic signal overrides this (when it reads the caller as finished the turn ends regardless of length, so "Yes." still works), so it filters only the punctuation path. No effect when `enable_turn_detection` is `off` or `acoustic_only`.
 - `turn_detection_timeout` integer, default Value of end_of_speech_timeout — ms the agent waits after deciding the turn ended before finalizing the transcript. A partial transcript arriving inside the window cancels the decision, so this is a ceiling on how long a turn can hang, not latency added to every turn; a caller who has finished usually commits well inside it. Lowering it doesn't make the agent answer faster; values below `500` degrade transcription accuracy on words the recognizer needs extra audio to disambiguate. `0`–`10000`, `0` uses the default. No effect when `enable_turn_detection` is `off` or `acoustic_only`.
