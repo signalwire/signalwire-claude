@@ -156,23 +156,45 @@ def define_tool(
     name: str,
     description: str,
     handler: Callable,
-    parameters: dict = None,
-    secure: bool = False,
+    parameters: dict,
+    secure: bool = True,
     fillers: dict[str, list[str]] = None,
-    wait_file: str = None,
-    wait_file_loops: int = None
+    webhook_url: str = None,
+    required: list[str] = None,
+    vouched: bool = False,
+    nullable_optional: bool = None,
+    middleware = None,
+    needs_conversation: bool = False,
+    **swaig_fields
 ) -> 'AgentBase'
 ```
 
 **Parameters:**
-- `name` - Function identifier
-- `description` - Description for AI to understand when to call
-- `handler` - Callable with signature `(args, raw_data) -> FunctionResult`
-- `parameters` - JSON Schema for function parameters
-- `secure` - Require token validation
+- `name` - Function identifier. Unique on the agent
+- `description` - What the function does. The model reads this to decide when to call it
+- `parameters` - JSON Schema for the arguments
+- `handler` - `(args, raw_data) -> FunctionResult`. It may be an `async def`. `raw_data` is the SWAIG request. `tool_call_id` identifies the model's tool call, is the same when the platform sends that request again, and is absent from requests the platform makes on its own, such as `startup_hook`
+- `secure` - Require token validation. Default `True`
 - `fillers` - Per-language phrases to say while processing, `{"en-US": ["..."]}`
-- `wait_file` - Audio file URL to play while processing
-- `wait_file_loops` - Number of times to loop wait_file
+- `webhook_url` - Forward the call to this URL instead of the local handler
+- `required` - Required parameter names from the schema
+- `vouched` - Default `False`. `True` when the arguments must come from the caller, not from the model's guesses. The tool gains a required boolean `data_supplied_by_user` ("True only if the user gave these details themselves in this call."). Unless the model sends `true`, the handler does not run. The model gets "`<name>` was not run." and the tool prompt "Get the answer from the user before using this tool." The handler never sees the argument
+- `nullable_optional` - `True` lets the model send `null` for each argument that isn't required. A `null` reaches the handler as an argument that wasn't given. `None` follows `set_nullable_optional_parameters()`
+- `middleware` - Middleware for this tool's calls only, inside the agent-wide middleware from `add_tool_middleware()`
+- `needs_conversation` - Default `False`. `True` when the handler reads the conversation. Rendering the SWML turns on `swaig_post_conversation`, so every tool request carries the call log, unless that parameter was set to `False`
+- `**swaig_fields` - Other SWAIG fields, such as `wait_file` and `wait_file_loops`
+
+`define_tool()` always sets the agent's webhook URL. To describe a function the platform implements itself, use `define_native_tool()`.
+
+**What the model reads as the outcome:**
+
+- A `FunctionResult`, or a dict with a `response` or an `action`, is sent as it is
+- Any other dict reaches the model as JSON. An empty dict tells the model the outcome is unknown
+- `None` sends "Function executed successfully"
+- Raising `ToolRefusal(tool_result, tool_prompt)` declines the call. `tool_result` is what is true now. `tool_prompt` is what to do next. Import it from `signalwire`
+- Any other exception is logged, not sent. The model is told the function failed before it finished, so whether it took effect is unknown, and not to tell the caller it worked or that it didn't
+
+A transport retry (same `call_id`, `tool_call_id`, and function name, after a timeout, a failed connection, or a 5xx) is answered with the first attempt's result. A retry that arrives while the first attempt is still running waits for it. This is on by default. `set_tool_resend_dedupe(False)` runs every request. The record stays in the process, so a retry that reaches another replica runs the tool again. A call the model makes again has a new `tool_call_id` and runs. A request with no `tool_call_id` always runs. A handler that raises is answered with the failed-before-it-finished result, and a retry gets that result. An exception raised in middleware, including `ToolRefusal`, is not kept, so a retry runs the call again.
 
 **Example:**
 
@@ -198,14 +220,20 @@ Declarative function definition.
 ```python
 @AgentBase.tool(
     name: str = None,           # Defaults to method name
-    description: str = None,    # Required
-    parameters: dict = None,    # JSON Schema
-    secure: bool = False,
+    description: str = None,    # Defaults to the docstring, else "Function {name}"
+    parameters: dict = None,    # JSON Schema. Omitted: inferred from type hints
+    secure: bool = True,
     fillers: dict[str, list[str]] = None,
-    wait_file: str = None,
-    wait_file_loops: int = None
+    webhook_url: str = None,
+    required: list[str] = None,
+    vouched: bool = False,
+    nullable_optional: bool = None,
+    middleware = None,
+    needs_conversation: bool = False
 )
 ```
+
+The decorator takes the same `vouched`, `nullable_optional`, `middleware`, and `needs_conversation` arguments as `define_tool()`. When `parameters` is omitted, the JSON Schema is inferred from type hints.
 
 **Example:**
 
@@ -242,6 +270,28 @@ Used primarily with DataMap:
 datamap = DataMap("search").purpose("Search").webhook("GET", url)
 agent.register_swaig_function(datamap.to_swaig_function())
 ```
+
+### define_native_tool()
+
+Describe a function the platform implements itself, such as `end_call`, in your own words. It is sent with `web_hook_url: "native"`. No webhook is called. `parameters` is the JSON Schema the platform's implementation reads. `None` sends an empty object schema.
+
+```python
+agent.define_native_tool("end_call", "End the call once the caller says goodbye.")
+```
+
+`set_native_functions()` turns on the platform's built-in functions without your own description.
+
+### add_tool_middleware()
+
+Run a function around every `define_tool()` call, after middleware added before it. It does not cover DataMap or native tools, which run on the platform. Called as `middleware(name, args, raw_data, call_next)`. Call `call_next(args, raw_data)` to run the rest of the chain and the handler, possibly with changed arguments. What middleware returns is the result. Raising `ToolRefusal` declines the call. Any other exception gives the model the unknown-outcome result. Agent-wide middleware runs outside a tool's own `middleware=`. For an `async def` handler, `call_next` returns an awaitable. The retry dedupe runs first, before any middleware. Synchronous handlers for different calls run at once in worker threads, so guard shared state.
+
+### set_nullable_optional_parameters()
+
+`set_nullable_optional_parameters(True)` lets every tool's optional arguments take `null` as well as their type, which strict schemas require. A `null` reaches the handler as an argument that wasn't given. Applied when the SWML is rendered, so it covers tools defined before or after the call. A tool's own `nullable_optional` overrides it.
+
+### set_unavailable_function_response()
+
+Set the text the model gets when it calls a tool it can't use right now, such as one the current step's function list doesn't offer, or one the agent doesn't have. Without it, the platform says nothing ran, which steps offer the tool, and which tools are available now. The text can use `${function}`, `${tools}` (comma-separated tools the request offered), and `${steps}` (steps in the current context whose functions include the tool; empty for a name the agent doesn't have). Empty text raises `ValueError`.
 
 ## Skill Methods (from SkillMixin)
 
@@ -571,6 +621,27 @@ def on_summary(self, summary=None, raw_data=None):
         # Log or store the conversation summary
         print(f"Call summary: {summary}")
 ```
+
+### on_call_start()
+
+Runs when the call starts, before the AI's first turn. This registers the platform's `startup_hook`, which the platform calls once after the call is answered and never offers to the model. The platform waits for it, so keep handlers short. Usable as a decorator or called directly. Handlers run in registration order. The handler is `handler(raw_data)` and returns a `FunctionResult` or `None`.
+
+Actions from every handler run at once, in registration order. Response text is added to the conversation as a system message the model reads before it speaks. Several handlers' texts are joined, one per line. Only a plain string response is used. Realtime models run the actions and drop the text. An exception is logged and that handler's result is dropped, so one failure does not stop the call or the other handlers.
+
+```python
+@agent.on_call_start
+def load_caller(raw_data):
+    return (FunctionResult("The caller is a gold member.")
+            .update_global_data({"tier": "gold"}))
+```
+
+### on_ai_event()
+
+Register a handler for AI events the platform posts during the call, such as `ai.speech_detect` for each final of the caller's speech, with its `text` and the recognizer's `words` and confidences. Called as `handler(event_type, params, event)`. The return value is ignored. An exception is logged. It may be sync or async.
+
+The agent sets `event_webhook_url` to its own `/ai_events` endpoint. If you set `event_webhook_url` yourself, events go there instead, and the agent logs `event_webhook_url_already_set`. The endpoint takes POST under the agent's basic auth, and checks the signature when a signing key is set. It needs the agent's own web server, so it is not available in serverless modes. A call with `redact_prompt` set sends no `ai.speech_detect` events unless debug is on.
+
+`record_speech_finals()` keeps those finals for tool handlers. `speech_finals(call_id)` returns them oldest first, each `{"text", "words", "timestamp"}`. `words` is `[{"word", "confidence"}]`, as the recognizer heard them, before hints and number formatting change the text. `since` limits to finals from that epoch time on. The list is empty when recording is off or the call has no finals. Defaults keep 200 finals per call and 500 calls. Same webhook and serverless limits as `on_ai_event()`.
 
 ## Server Methods
 

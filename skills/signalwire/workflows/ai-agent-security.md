@@ -57,6 +57,8 @@ Signed AI agent requests do not follow redirects. A `3xx` is a failed request. A
 
 When an AI agent's POST to a SWAIG `web_hook_url`, to `post_prompt_url`, or to another of its webhook URLs fails to connect, times out, or gets a `5xx`, SignalWire retries it with the same body and the same signature. `data_map` webhooks are not retried. A signature identifies the content of a request, not one delivery, so don't reject a request only because you have seen that signature before. A timeout can deliver the same function call again while the first is still running. Make handlers idempotent.
 
+The Python agent, by default, answers a tool retry that has the same `call_id`, `tool_call_id`, and function name with the first attempt's result. A retry that arrives while the first attempt is still running waits for it. `set_tool_resend_dedupe(False)` runs every request. The record stays in the process, so a retry that reaches another replica runs the tool again. A call the model makes again has a new `tool_call_id` and runs. A request with no `tool_call_id` always runs.
+
 ### Three things builders get wrong
 
 **1. Hash the exact public-facing URL you configured in the Dashboard.** A proxy that rewrites host or scheme changes the hashed string, and a perfectly valid signature then fails to verify. The docs' own troubleshooting section leads with this, because it is the most common cause. For a call request, strip embedded credentials before you hash. When the query string changes per call — the Server SDK's per-call token does this — rebuild the URL from your public base URL plus the path and query string you received. Don't hard-code it.
@@ -371,7 +373,7 @@ The model decides it is time to pay. `pay` keeps the digits out of the model's c
 
 Metadata is scoped to a function's `meta_data_token`. The SDK mints a distinct URL token per function, so give the pricing and payment functions the same token; otherwise the payment function sees an empty `meta_data`.
 
-`post_process=True` lets the model speak the handoff before the SWML runs. Run `pay`, then `set` `ai_response`. `set` expands `${...}` when it runs, so `${pay_result}` is already filled when the model reads the stored text. Do not pass that template through `.pay(ai_response=)`: the helper writes `set` before `pay`, and the model then sees an empty status, or a stale one from an earlier `pay` on the same call. Running SWML from a function is allowed by default; if `swaig_allow_swml` is off, the `pay` step is skipped.
+`post_process=True` lets the model speak the handoff before the SWML runs. `.pay(ai_response=)` writes a `set` of the SWML variable `ai_response` after the `pay` verb, so `${pay_result}` in that text is this payment's outcome. The default text is `The payment status is ${pay_result}, do not mention anything else about collecting payment if successful.` A `set` you write yourself expands `${...}` when it runs. Put that `set` after `pay`, as the example does. Running SWML from a function is allowed by default; if `swaig_allow_swml` is off, the `pay` step is skipped.
 
 ```python
 @AgentBase.tool(

@@ -8,7 +8,9 @@ Required for SignalWire platform features (Fabric API, calling, SMS).
 
 | Variable | Description |
 |----------|-------------|
-| `SIGNALWIRE_SPACE_NAME` | Your SignalWire space (e.g., `myspace.signalwire.com` or just `myspace`) |
+| `SIGNALWIRE_SPACE_NAME` | Bare space name for the CLI and dashboard links (`sw-agent-init`, `sw-agent-dokku`). No client reads it |
+| `SIGNALWIRE_SPACE` | Space hostname, such as `myspace.signalwire.com`. `RestClient` uses it as the REST host and raises `ValueError` when neither this nor `host` is set. `AIChatClient` accepts the hostname or the bare name, and appends `.signalwire.com` to a bare name |
+| `SIGNALWIRE_RELAY_HOST` | Relay WebSocket endpoint when `RelayClient` is given no `host`. Default `relay.signalwire.com`. `RelayClient` resolves its host from the `host` argument, then this variable, then `SIGNALWIRE_SPACE`. Set it to `relay.signalwire.com` wherever `SIGNALWIRE_SPACE` is set, or Relay connects to the space hostname |
 | `SIGNALWIRE_PROJECT_ID` | Project ID from SignalWire dashboard |
 | `SIGNALWIRE_API_TOKEN` | API token from the SignalWire dashboard. Opaque: new project tokens begin with `swapi_`; older `PT` tokens still work. Don't parse the value or assume a length. |
 
@@ -16,6 +18,8 @@ Required for SignalWire platform features (Fabric API, calling, SMS).
 
 ```bash
 export SIGNALWIRE_SPACE_NAME="myspace"
+export SIGNALWIRE_SPACE="myspace.signalwire.com"
+export SIGNALWIRE_RELAY_HOST="relay.signalwire.com"
 export SIGNALWIRE_PROJECT_ID="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
 export SIGNALWIRE_API_TOKEN="swapi_0123456789ab0123456789ab0123456789ab"
 ```
