@@ -23,7 +23,7 @@ See [INSTALL.md](INSTALL.md) for updating, upgrading from `signalwire-builder`, 
 - **Practical Production Knowledge**: Best practices, patterns, and anti-patterns from SignalWire training sessions
 - **One SDK Per Language**: One unified package per language covering AI Agents + Relay + REST; Python and TypeScript examples throughout
 - **Account Operations, Not Just Code**: SWSH CLI coverage, so "how do I change X on my account" has a one-line answer
-- **SignalWire MCP Server**: Connects the [SignalWire MCP server](https://signalwire.com/docs/platform/mcp-server) for docs search, product recommendations, verified scaffolds, and troubleshooting, with no account or token
+- **SignalWire MCP Server**: Connects the [SignalWire MCP server](https://signalwire.com/docs/platform/mcp-server) for docs search, product recommendations, verified scaffolds, and troubleshooting — the bundled connection needs no account or token; connect the server with your own API token to reach the account tools
 - **Workflow-Organized**: Find what you need by developer workflow (calling, messaging, video, AI, etc.)
 - **Production-Ready Code**: Complete working examples with error handling and security best practices
 - **Real-World Patterns**: IVR systems, AI agents, live agent coaching, video conferencing, context-aware transfers, MFA implementation
@@ -249,7 +249,7 @@ SignalWire is a trademark of SignalWire, Inc.
 
 For SignalWire API questions:
 - Documentation: https://signalwire.com/docs
-- Support: https://signalwire.com/support
+- Support: https://support.signalwire.com
 
 For plugin issues:
 - GitHub Issues: https://github.com/signalwire/signalwire-claude/issues
