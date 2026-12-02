@@ -122,26 +122,38 @@ Recording URL sent to webhook when call ends.
 ### Recording with Relay SDK (Python)
 
 ```python
-from signalwire.relay.consumer import Consumer
+from signalwire.relay import RelayClient
 
-class CallRecorder(Consumer):
-    async def on_incoming_call(self, call):
-        await call.answer()
-        await call.play_tts(text="This call will be recorded")
+client = RelayClient(
+    project="your-project-id",
+    token="your-api-token",
+    contexts=["default"],
+)
 
-        # Start recording
-        recording = await call.record_async(
-            stereo=True,
-            format='mp3'
-        )
+@client.on_call
+async def handle_call(call):
+    await call.answer()
 
-        # Continue with call...
-        await call.play_tts(text="How can I help you?")
+    # play returns when the platform accepts it
+    notice = await call.play_tts(text="This call will be recorded")
+    await notice.wait()
 
-        # Stop recording when done
-        await recording.stop()
-        recording_url = recording.url
-        print(f"Recording saved: {recording_url}")
+    # record returns when accepted; stereo puts each side on its own channel
+    recording = await call.record(audio={
+        "direction": "both",
+        "format": "mp3",
+        "stereo": True,
+    })
+
+    prompt = await call.play_tts(text="How can I help you?")
+    await prompt.wait()
+
+    await recording.stop()
+    event = await recording.wait()
+    if event.params.get("state") == "finished":
+        print(f"Recording saved: {event.params['url']}")
+
+client.run()
 ```
 
 ### Recording with Relay SDK (Node.js)
@@ -418,21 +430,26 @@ await call.unmute();
 ### Python: Event Handlers
 
 ```python
-from signalwire.relay.consumer import Consumer
+from signalwire.relay import RelayClient
 
-class CallMonitor(Consumer):
-    async def on_incoming_call(self, call):
-        # Register event handlers
-        call.on('state_change', self.on_state_change)
-        call.on('ended', self.on_call_ended)
+client = RelayClient(
+    project="your-project-id",
+    token="your-api-token",
+    contexts=["default"],
+)
 
-        await call.answer()
+@client.on_call
+async def handle_call(call):
+    def on_state_change(event):
+        state = event.params.get("call_state")
+        print(f"Call state changed to: {state}")
+        if state == "ended":
+            print(f"Call ended. Reason: {event.params.get('end_reason')}")
 
-    async def on_state_change(self, call):
-        print(f"Call state changed to: {call.state}")
+    call.on("calling.call.state", on_state_change)
+    await call.answer()
 
-    async def on_call_ended(self, call):
-        print(f"Call ended. Duration: {call.duration}s")
+client.run()
 ```
 
 ### JavaScript: Event Listeners
