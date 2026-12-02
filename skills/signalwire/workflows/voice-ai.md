@@ -269,6 +269,8 @@ SWAIG allows your AI agent to call server-side functions via HTTP POST.
 }
 ```
 
+The request also carries `model`, `turn`, and when they apply `step`, `context`, and `language`. `tool_call_id` is the model provider's id for this call. A resend after a connection error or a `5xx` keeps that id. See [AI Agent Functions](ai-agent-functions.md) for the call limits: 18 calls in a row, a third identical call refused, and a function name written as text.
+
 ### SWAIG Response Format
 
 ```json
