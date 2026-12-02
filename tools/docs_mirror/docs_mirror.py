@@ -15,7 +15,8 @@ file dropping a parameter, enum value, endpoint, status code, or default.
         mark pages processed: store the hash of each page's copy under DIR
   docs_mirror.py check --manifest FILE [--urls-file FILE]... [URL...]
         list changed/new/removed pages; a page returning 404 or 410 counts as removed,
-        or as gone when it was never recorded; pages that failed to load are under errors
+        or as gone when it was never recorded; a redirected page is under moved, and
+        pages that failed to load are under errors
   docs_mirror.py coverage --condensed FILE SRC... exit 1 if anything is missing
   docs_mirror.py stamp SKILL.md YYYY-MM-DD       update the freshness date
   docs_mirror.py tokens FILE...                  approximate token counts
@@ -45,13 +46,17 @@ VALUE_TRIGGER = re.compile(
 )
 BULLET_VALUE = re.compile(r"^\s*[-*]\s+`([^`]+)`")
 DESCRIBED_VALUE = re.compile(r"^\s*[-*]\s+`([^`]+)`\s+[—–:-]\s", re.M)
-TABLE_VALUE = re.compile(r"^\|\s*`([^`]+)`\s*\|", re.M)
+TABLE_ROW = re.compile(r"^\|.*\|\s*$", re.M)
+CODE_CELL = re.compile(r"^`([^`]+)`$")
 BOLD_VARIABLE = re.compile(r"\*\*([a-z][a-z0-9_]*):\*\*", re.M)
 CODE_SPAN = re.compile(r"`([^`]+)`")
 ENDPOINT = re.compile(r"^(GET|POST|PUT|PATCH|DELETE)\s+(\S+)", re.M)
 STATUS = re.compile(r"^#{2,4}\s+([1-5]\d\d)\b", re.M)
 DEFAULT = re.compile(r"\bdefault:\s*(.+)$")
 DEFAULT_LINE = re.compile(r"^\*\*Default:\*\*\s*(.+)$")
+# A condensed line that states a default. Looser than the two above: condensed files
+# write "default 60" or "(default: 60)" in free form.
+STATES_DEFAULT = re.compile(r"\bdefaults?\b", re.I)
 FRESHNESS = re.compile(r"(verified against live docs: )(\d{4}-\d{2}-\d{2}|never)")
 SINGLE_TOKEN = re.compile(r"^[\w.+\-@:/]+$")
 RETRY_DELAY = 2  # seconds before the one retry of a page that failed to load
@@ -71,8 +76,30 @@ def _leaf(name: str) -> str:
     return name.split(".")[-1].replace("[]", "")
 
 
-def _is_value(token: str) -> bool:
-    return bool(token) and " " not in token
+def _value(token: str) -> str | None:
+    """The enum value a code span names, or None when it isn't one.
+
+    Quotes around a value are dropped. Property paths (`a[].b`) and prefixes (`X-`)
+    are not values. Grouped numbers (`1,000`) are: they bound allowed ranges.
+    """
+    token = re.sub(r"^([\"'])(.+)\1$", r"\2", token)
+    if not token or " " in token or "[]" in token or token.endswith("-"):
+        return None
+    return token
+
+
+def _values(tokens) -> set[str]:
+    return {v for t in tokens if (v := _value(t))}
+
+
+def _table_cells(text: str) -> list[str]:
+    """Table cells that are a single code span."""
+    cells = []
+    for row in TABLE_ROW.findall(text):
+        for cell in row.strip().strip("|").split("|"):
+            if m := CODE_CELL.match(cell.strip()):
+                cells.append(m.group(1))
+    return cells
 
 
 def extract_identifiers(md: str) -> dict[str, set[str]]:
@@ -87,7 +114,7 @@ def extract_identifiers(md: str) -> dict[str, set[str]]:
         trigger = VALUE_TRIGGER.search(line)
         if not trigger:
             continue
-        values |= {v for v in CODE_SPAN.findall(line[trigger.end():]) if _is_value(v)}
+        values |= _values(CODE_SPAN.findall(line[trigger.end():]))
         if line.rstrip().endswith(":"):
             for following in lines[i + 1:]:
                 if not following.strip():
@@ -95,10 +122,9 @@ def extract_identifiers(md: str) -> dict[str, set[str]]:
                 bullet = BULLET_VALUE.match(following)
                 if not bullet:
                     break
-                if _is_value(bullet.group(1)):
-                    values.add(bullet.group(1))
+                values |= _values([bullet.group(1)])
 
-    values |= {v for v in DESCRIBED_VALUE.findall(text) + TABLE_VALUE.findall(text) if _is_value(v)}
+    values |= _values(DESCRIBED_VALUE.findall(text) + _table_cells(text))
 
     endpoints = {
         f"{verb} {unquote(urlparse(url).path)}"
@@ -150,7 +176,8 @@ def extract_defaults(md: str) -> list[tuple[str, str]]:
 
 
 def _word(token: str) -> re.Pattern:
-    return re.compile(rf"(?<![\w\-]){re.escape(token)}(?![\w\-])")
+    """`token` as a whole word; a number doesn't match inside a longer one (`0` in `0.5` or `10.0`)."""
+    return re.compile(rf"(?<![\w\-])(?<!\d\.){re.escape(token)}(?![\w\-])(?!\.\d)")
 
 
 def _endpoint(token: str) -> re.Pattern:
@@ -171,51 +198,55 @@ def _code(text: str) -> list[str]:
     return code
 
 
-def _in_code(name: str, text: str) -> bool:
-    pattern = _word(name)
-    return any(pattern.search(span) for span in _code(text))
-
-
 def _default_holders(path: str, lines: list[tuple[str, list[str]]]) -> list[str]:
     """Lines (given with their code spans) that name the property by its full path,
-    or by its leaf name standing alone.
+    or by its leaf name standing alone. When some of them state a default, only those.
 
     A leaf inside some other dotted path (`b.id` when looking for `a.id`) doesn't count,
     so a default written on a sibling's line is caught.
     """
     full, bare = _word(path), re.compile(rf"(?<![\w\-.]){re.escape(_leaf(path))}(?![\w\-.\[])")
-    return [l for l, spans in lines if any(full.search(s) or bare.search(s) for s in spans)]
+    holders = [l for l, spans in lines if any(full.search(s) or bare.search(s) for s in spans)]
+    stating = [l for l in holders if STATES_DEFAULT.search(l)]
+    return stating or holders
 
 
 @dataclass
 class Coverage:
     missing: dict[str, set[str]] = field(default_factory=dict)
     bad_defaults: list[tuple[str, str]] = field(default_factory=list)
+    unchecked: list[str] = field(default_factory=list)  # sources with nothing the check recognizes
 
     @property
     def ok(self) -> bool:
         return not any(self.missing.values()) and not self.bad_defaults
 
     def render(self) -> str:
-        if self.ok:
-            return "coverage OK"
         parts = [f"missing {k}: {', '.join(sorted(v))}" for k, v in self.missing.items() if v]
         parts += [f"default for `{n}` should be {v}" for n, v in self.bad_defaults]
+        parts = parts or ["coverage OK"]
+        parts += [f"unchecked: {n} has no fields, values, endpoints, status codes or defaults the check "
+                  "recognizes; verify it by hand" for n in self.unchecked]
         return "\n".join(parts)
 
 
-def coverage(sources: list[str], condensed: str) -> Coverage:
+def coverage(sources: list[str], condensed: str, names: list[str] | None = None) -> Coverage:
+    names = names or [f"source {i + 1}" for i in range(len(sources))]
     wanted: dict[str, set[str]] = {"fields": set(), "values": set(), "endpoints": set(), "status": set()}
     defaults: set[tuple[str, str]] = set()
-    for src in sources:
-        for k, v in extract_identifiers(src).items():
-            wanted[k] |= v
-        defaults |= set(extract_defaults(src))
-
     report = Coverage()
+    for name, src in zip(names, sources):
+        ids, src_defaults = extract_identifiers(src), extract_defaults(src)
+        if not any(ids.values()) and not src_defaults:
+            report.unchecked.append(name)
+        for k, v in ids.items():
+            wanted[k] |= v
+        defaults |= set(src_defaults)
+
+    spans = _code(condensed)
     for kind, tokens in wanted.items():
         if kind == "fields":
-            report.missing[kind] = {t for t in tokens if not _in_code(t, condensed)}
+            report.missing[kind] = {t for t in tokens if not any(map(_word(t).search, spans))}
         elif kind == "endpoints":
             report.missing[kind] = {t for t in tokens if not _endpoint(t).search(condensed)}
         else:
@@ -234,15 +265,17 @@ def content_hash(md: str) -> str:
 
 
 def changed_pages(
-    manifest: dict, fresh: dict[str, str], gone: set[str] = frozenset(), errors: dict[str, str] | None = None
+    manifest: dict, fresh: dict[str, str], gone: set[str] = frozenset(),
+    moved: dict[str, str] | None = None, errors: dict[str, str] | None = None,
 ) -> dict:
-    """A page that failed to load is listed under errors and nowhere else, never as removed."""
-    errors = errors or {}
+    """A page that moved or failed to load is listed under moved or errors and nowhere else."""
+    moved, errors = moved or {}, errors or {}
     return {
         "changed": sorted(u for u, h in fresh.items() if u in manifest and manifest[u]["sha256"] != h),
         "new": sorted(u for u in fresh if u not in manifest),
-        "removed": sorted(u for u in manifest if u not in fresh and u not in errors),
+        "removed": sorted(u for u in manifest if u not in fresh and u not in moved and u not in errors),
         "gone": sorted(u for u in gone if u not in manifest),
+        "moved": dict(sorted(moved.items())),
         "errors": dict(sorted(errors.items())),
     }
 
@@ -261,6 +294,18 @@ def approx_tokens(text: str) -> int:
     return round(len(text) / 4)
 
 
+class BadURL(ValueError):
+    """Not an http(s) URL, so there is nothing to fetch."""
+
+
+class Moved(Exception):
+    """The page redirected elsewhere; the list should name the new URL."""
+
+    def __init__(self, url: str, target: str):
+        super().__init__(f"{url} redirects to {target}")
+        self.target = target
+
+
 def _gone(e: Exception) -> bool:
     return isinstance(e, urllib.error.HTTPError) and e.code in (404, 410)
 
@@ -277,8 +322,13 @@ def fetch(url: str) -> str:
 
 
 def _get(url: str) -> str:
+    parts = urlparse(url)
+    if parts.scheme not in ("http", "https") or not parts.netloc:
+        raise BadURL(f"not an http(s) URL: {url}")
     req = urllib.request.Request(url, headers={"Accept": "text/markdown", "User-Agent": "signalwire-skill-docs-mirror/1.0"})
     with urllib.request.urlopen(req, timeout=30) as r:
+        if r.geturl() != url:
+            raise Moved(url, r.geturl())
         md = r.read().decode()
     # The docs site answers a missing page with 200 and a "Page Not Found" body.
     if strip_boilerplate(md).startswith("# Page Not Found\n"):
@@ -291,23 +341,47 @@ def read_url_list(text: str) -> list[str]:
     return [s for line in text.splitlines() if (s := line.strip()) and not s.startswith("#")]
 
 
-def _fetch_hash(url: str) -> tuple[str | None, str | None]:
-    """(hash, None) for a page that loaded, (None, None) for one that is gone (404/410),
-    (None, error) for one that failed."""
+@dataclass
+class Loaded:
+    """One page's fetch: its markdown, where it moved, or why it failed. All None means gone (404/410)."""
+    md: str | None = None
+    moved: str | None = None
+    error: str | None = None
+
+    @property
+    def gone(self) -> bool:
+        return self.md is None and self.moved is None and self.error is None
+
+    def problem(self) -> str | None:
+        """Why the page has no markdown, or None when it loaded."""
+        if self.md is not None:
+            return None
+        return self.error or (f"moved to {self.moved}" if self.moved else "gone")
+
+
+def _load(url: str) -> Loaded:
     try:
-        return content_hash(fetch(url)), None
-    except TRANSIENT_ERRORS as e:
-        return None, None if _gone(e) else (str(e) or type(e).__name__)
+        return Loaded(md=fetch(url))
+    except Moved as e:
+        return Loaded(moved=e.target)
+    except (*TRANSIENT_ERRORS, BadURL) as e:
+        return Loaded() if _gone(e) else Loaded(error=str(e) or type(e).__name__)
 
 
-def fetch_hashes(urls: list[str]) -> tuple[dict[str, str], set[str], dict[str, str]]:
-    """(hash of each page that loaded, pages that are gone, pages that failed to load with the error)."""
+def load_all(urls: list[str]) -> dict[str, Loaded]:
     with ThreadPoolExecutor(max_workers=8) as pool:
-        results = dict(zip(urls, pool.map(_fetch_hash, urls)))
-    hashes = {u: h for u, (h, _) in results.items() if h}
-    errors = {u: e for u, (_, e) in results.items() if e}
-    gone = {u for u, (h, e) in results.items() if not h and not e}
-    return hashes, gone, errors
+        return dict(zip(urls, pool.map(_load, urls)))
+
+
+def fetch_hashes(urls: list[str]) -> dict:
+    """Hashes of the pages that loaded, plus the pages that are gone, moved, or failed to load."""
+    loaded = load_all(urls)
+    return {
+        "fresh": {u: content_hash(r.md) for u, r in loaded.items() if r.md is not None},
+        "gone": {u for u, r in loaded.items() if r.gone},
+        "moved": {u: r.moved for u, r in loaded.items() if r.moved},
+        "errors": {u: r.error for u, r in loaded.items() if r.error},
+    }
 
 
 def local_path(url: str) -> str:
@@ -337,13 +411,17 @@ def main(argv: list[str]) -> int:
             a.urls += read_url_list(Path(name).read_text())
 
     if a.cmd == "fetch":
-        out = Path(a.out)
-        for url in a.urls:
-            md = fetch(url)
+        out, failed = Path(a.out), False
+        for url, page in load_all(a.urls).items():
+            if problem := page.problem():
+                failed = True
+                print(f"not fetched: {url}: {problem}", file=sys.stderr)
+                continue
             dest = out / local_path(url)
             dest.parent.mkdir(parents=True, exist_ok=True)
-            dest.write_text(md)
-            print(f"{approx_tokens(md):>7}  {dest}")
+            dest.write_text(page.md)
+            print(f"{approx_tokens(page.md):>7}  {dest}")
+        return 1 if failed else 0
     elif a.cmd == "record":
         cache, manifest_path = Path(a.cache), Path(a.manifest)
         missing = [u for u in a.urls if not (cache / local_path(u)).exists()]
@@ -355,10 +433,9 @@ def main(argv: list[str]) -> int:
             manifest[url] = {"path": local_path(url), "sha256": content_hash(md), "recorded": date.today().isoformat()}
         manifest_path.write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n")
     elif a.cmd == "check":
-        fresh, gone, errors = fetch_hashes(a.urls)
-        print(json.dumps(changed_pages(read_manifest(Path(a.manifest)), fresh, gone, errors), indent=2))
+        print(json.dumps(changed_pages(read_manifest(Path(a.manifest)), **fetch_hashes(a.urls)), indent=2))
     elif a.cmd == "coverage":
-        report = coverage([Path(s).read_text() for s in a.sources], Path(a.condensed).read_text())
+        report = coverage([Path(s).read_text() for s in a.sources], Path(a.condensed).read_text(), a.sources)
         print(report.render())
         return 0 if report.ok else 1
     elif a.cmd == "stamp":

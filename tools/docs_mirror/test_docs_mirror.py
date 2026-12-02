@@ -3,6 +3,7 @@
 # requires-python = ">=3.11"
 # dependencies = ["pytest"]
 # ///
+import io
 import json
 import sys
 from pathlib import Path
@@ -211,7 +212,7 @@ def test_sha256_is_stable_and_ignores_boilerplate():
 def test_changed_pages():
     manifest = {"u1": {"sha256": "aaa"}, "u2": {"sha256": "bbb"}}
     fresh = {"u1": "aaa", "u2": "ccc", "u3": "ddd"}
-    assert dm.changed_pages(manifest, fresh) == {"changed": ["u2"], "new": ["u3"], "removed": [], "gone": [], "errors": {}}
+    assert dm.changed_pages(manifest, fresh) == {"changed": ["u2"], "new": ["u3"], "removed": [], "gone": [], "moved": {}, "errors": {}}
 
 
 def test_changed_pages_reports_removed():
@@ -339,6 +340,10 @@ def _fake_fetch(monkeypatch, pages):
     monkeypatch.setattr(dm, "fetch", lambda url: pages[url])
 
 
+def _http_error(url, code):
+    return dm.urllib.error.HTTPError(url, code, "err", {}, None)
+
+
 def test_fetch_writes_cache_only(tmp_path, monkeypatch):
     url = "https://signalwire.com/docs/swml/reference/calling/connect.md"
     _fake_fetch(monkeypatch, {url: SWML_PAGE})
@@ -402,15 +407,14 @@ def test_check_reads_several_urls_files(tmp_path, monkeypatch, capsys):
     capsys.readouterr()
     dm.main(["check", "--manifest", str(manifest), "--urls-file", str(pages), "--urls-file", str(watch)])
     report = json.loads(capsys.readouterr().out)
-    assert report == {"changed": [guide], "new": [], "removed": [], "gone": [], "errors": {}}
+    assert report == {"changed": [guide], "new": [], "removed": [], "gone": [], "moved": {}, "errors": {}}
 
 
 def test_check_reports_404_page_as_removed(tmp_path, monkeypatch, capsys):
-    import urllib.error
     gone = "https://signalwire.com/docs/gone.md"
 
     def fetch(url):
-        raise urllib.error.HTTPError(url, 404, "Not Found", {}, None)
+        raise _http_error(url, 404)
 
     monkeypatch.setattr(dm, "fetch", fetch)
     manifest = tmp_path / "manifest.json"
@@ -449,11 +453,6 @@ def test_default_line_after_a_rest_field_is_not_filed_under_an_earlier_property(
 def test_stamp_rejects_a_malformed_date(day):
     with pytest.raises(ValueError):
         dm.stamp_freshness("Bundled docs verified against live docs: never\n", day)
-
-
-def _http_error(url, code):
-    import urllib.error
-    return urllib.error.HTTPError(url, code, "err", {}, None)
 
 
 def test_check_without_manifest_reports_every_page_as_new(tmp_path, monkeypatch, capsys):
@@ -528,15 +527,59 @@ def test_check_reports_unknown_404_as_gone(tmp_path, monkeypatch, capsys):
     assert report["new"] == [] and report["removed"] == []
 
 
-def test_fetch_treats_soft_404_page_as_404(monkeypatch):
-    import io
-    import urllib.error
+class _Response(io.BytesIO):
+    def __init__(self, body: bytes, url: str):
+        super().__init__(body)
+        self.url = url
 
-    body = b"# Page Not Found\n\nThis page does not exist.\n\n## Similar pages\n"
-    monkeypatch.setattr(dm.urllib.request, "urlopen", lambda req, timeout: io.BytesIO(body))
-    with pytest.raises(urllib.error.HTTPError) as e:
+    def geturl(self):
+        return self.url
+
+
+def _serve(monkeypatch, body: bytes, final_url: str | None = None):
+    monkeypatch.setattr(dm.urllib.request, "urlopen", lambda req, timeout: _Response(body, final_url or req.full_url))
+
+
+def test_fetch_treats_soft_404_page_as_404(monkeypatch):
+    _serve(monkeypatch, b"# Page Not Found\n\nThis page does not exist.\n\n## Similar pages\n")
+    with pytest.raises(dm.urllib.error.HTTPError) as e:
         dm._get("https://signalwire.com/docs/swml/reference/no-such-page.md")
     assert e.value.code == 404
+
+
+def test_check_reports_redirected_page_as_moved(tmp_path, monkeypatch, capsys):
+    old, new = "https://signalwire.com/docs/old.md", "https://signalwire.com/docs/new.md"
+    _serve(monkeypatch, b"# page\n", final_url=new)
+    manifest = tmp_path / "manifest.json"
+    manifest.write_text(json.dumps({old: {"sha256": "x"}}))
+    capsys.readouterr()
+    dm.main(["check", "--manifest", str(manifest), old])
+    report = json.loads(capsys.readouterr().out)
+    assert report["moved"] == {old: new}
+    assert report["removed"] == [] and report["changed"] == []
+
+
+def test_check_reports_malformed_url_as_error(tmp_path, capsys):
+    bad = "signalwire.com/docs/no-scheme.md"
+    capsys.readouterr()
+    dm.main(["check", "--manifest", str(tmp_path / "m.json"), bad])
+    assert list(json.loads(capsys.readouterr().out)["errors"]) == [bad]
+
+
+def test_fetch_command_keeps_going_past_a_failure(tmp_path, monkeypatch, capsys):
+    ok, bad = "https://signalwire.com/docs/ok.md", "https://signalwire.com/docs/bad.md"
+    monkeypatch.setattr(dm, "RETRY_DELAY", 0)
+
+    def fetch(url):
+        if url == bad:
+            raise _http_error(url, 503)
+        return "# ok\n"
+
+    monkeypatch.setattr(dm, "fetch", fetch)
+    out = tmp_path / "cache"
+    assert dm.main(["fetch", "--out", str(out), bad, ok]) == 1
+    assert (out / "ok.md").read_text() == "# ok\n"
+    assert bad in capsys.readouterr().err
 
 def test_multiword_backticked_default_is_checked():
     page = "**`params.app_name`** `string` — default: `swml app`\n"
@@ -556,8 +599,49 @@ def test_error_without_a_message_counts_as_an_error_not_gone(monkeypatch):
         raise ConnectionResetError()
 
     monkeypatch.setattr(dm, "_get", get)
-    hashes, gone, errors = dm.fetch_hashes([url])
-    assert url in errors and not gone
+    result = dm.fetch_hashes([url])
+    assert url in result["errors"] and not result["gone"]
+
+def test_wrong_default_is_caught_when_another_line_mentions_the_right_value():
+    source = "**`x.timeout`** `int` — default: 60\n"
+    condensed = "- `timeout` int, default 30\n- `y` see `timeout` (60 is typical)\n"
+    assert ("x.timeout", "60") in dm.coverage([source], condensed).bad_defaults
+
+
+def test_defaults_to_counts_as_stating_a_default():
+    source = "**`x.timeout`** `int` — default: 60\n"
+    condensed = "- `timeout` int; defaults to 60\n- `retries` int, default 3; waits `timeout` between tries\n"
+    assert dm.coverage([source], condensed).ok
+
+def test_numeric_default_is_not_satisfied_by_a_longer_number():
+    source = "**`ratio`** `number` — default: 0\n"
+    assert ("ratio", "0") in dm.coverage([source], "- `ratio` number, default 0.5\n").bad_defaults
+    assert ("ratio", "0") in dm.coverage([source], "- `ratio` number, default 10.0\n").bad_defaults
+    assert dm.coverage([source], "- `ratio` number, default 0.\n").ok
+
+
+def test_source_without_identifiers_is_flagged_as_unchecked():
+    report = dm.coverage(["# A guide\n\nJust prose.\n", SWML_PAGE], "", names=["guide.md", "connect.md"])
+    assert report.unchecked == ["guide.md"]
+    assert "guide.md" in report.render()
+
+
+def test_every_code_cell_in_a_table_row_is_a_value():
+    page = "| Name | Voice ID |\n|---|---|\n| `Rachel` | `21m00Tcm4TlvDq8ikWAM` | A calm voice with `x y` |\n"
+    values = dm.extract_identifiers(page)["values"]
+    assert {"Rachel", "21m00Tcm4TlvDq8ikWAM"} <= values
+    assert "x y" not in values
+
+
+def test_prose_code_spans_after_a_trigger_are_not_all_values():
+    page = (
+        "Valid values are `\"all\"`, `languages[].params.similarity`, `1,000`, and `X-` prefixes; "
+        "also `PCMU`.\n"
+    )
+    values = dm.extract_identifiers(page)["values"]
+    assert {"all", "PCMU", "1,000"} <= values  # quotes are stripped; range bounds like `1,000` stay
+    assert not {'"all"', "languages[].params.similarity", "X-"} & values
+
 
 def test_default_on_the_wrong_sibling_is_caught():
     source = "**`a.id`** `string`\n\n**`b.id`** `string` — default: 7\n"

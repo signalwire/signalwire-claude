@@ -90,7 +90,7 @@ Treat a catalog, such as a TTS engine's voice list, as data. Keep every entry wi
 
 ## Verify before writing
 
-1. Run `tools/docs_mirror/docs_mirror.py coverage --condensed <file> <source.md>...`. It fails when the file is missing a field, an allowed value, an endpoint, a status code, or a short literal default named in the source. Fix every failure by restoring the fact, not by working around the check.
+1. Run `tools/docs_mirror/docs_mirror.py coverage --condensed <file> <source.md>...`. It fails when the file is missing a field, an allowed value, an endpoint, a status code, or a short literal default named in the source. Fix every failure by restoring the fact, not by working around the check. A line starting `unchecked:` means the check found nothing it recognizes in that source, so it verified nothing; check that source entirely by hand in step 2.
 2. Then read the source again from top to bottom. The coverage check sees names, values, endpoints, status codes, and short literal defaults. Check these by hand, because it cannot:
    - Every constraint, warning, and behavior sentence, such as "a number without `+` is rejected".
    - Descriptive defaults ("Based on SignalWire settings", "Inherits the top-level timeout, then 60 seconds") and defaults that appear only in prose ("by default, only `ended`").
@@ -140,7 +140,9 @@ Two more files hold the state between runs:
   - Pages under `errors` failed to load (a timeout or a 5xx, after one retry). They are not removed; the next run checks them again. Mention them in your run report if they fail two runs in a row.
   - Pages under `gone` return 404 or 410 and were never processed, so the URL is likely wrong or the page moved. Find its current URL in the product index and fix the list, or remove it.
   - Compare the product indexes (the `llms.txt` files) with both lists to find new pages, and add each one to the list it belongs in.
+  - Pages under `moved` redirect to the URL shown. Replace the old URL in its list with the new one; the next run reports the new URL as new.
   - When a page is removed or moved, flag it for review instead of keeping the old copy.
+  - `fetch` writes every page it can and names the rest (gone, moved, or failed) on stderr, exiting 1 when any page wasn't fetched.
 - **First run:** `skills/signalwire/SKILL.md` doesn't mention `docs/` yet; it only carries the date as a hidden comment. In the same pull request that first fills `docs/` with every page in `pages.txt`, replace that comment with a section like this one and stamp it, so Claude knows the copy exists and when to trust it. Also update any SKILL.md sentence that still calls it "the bundled reference" so it names `docs/`.
 
   ```markdown
