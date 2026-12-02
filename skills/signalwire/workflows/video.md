@@ -216,7 +216,7 @@ json={
 
 ## Browser Client (JavaScript)
 
-> **Browser SDK v4 is an RxJS-based rewrite.** The `Video.RoomSession` examples further down this section are the v3 API. A v3 codebase does **not** port by bumping the version number — see below, and the migration guide at `/docs/browser-sdk/v4/guides/migrate-from-v3`.
+> **Browser SDK v4 is an RxJS-based rewrite.** The `Video.RoomSession` examples further down this section are the v3 API. A v3 codebase does **not** port by bumping the version number — see below, and the migration guide at `https://signalwire.com/docs/browser-sdk/v4/guides/migrate-from-v3`.
 
 ### Installation (v4)
 
@@ -224,7 +224,7 @@ json={
 npm install @signalwire/js@latest rxjs
 ```
 
-**RxJS is a peer dependency.** The SDK uses observables for all reactive state, which is the breaking change from v3. Primer: `/docs/browser-sdk/v4/guides/rxjs-primer`.
+**RxJS is a peer dependency.** The SDK uses observables for all reactive state, which is the breaking change from v3. Primer: `https://signalwire.com/docs/browser-sdk/v4/guides/rxjs-primer`.
 
 ### Two paths
 
@@ -250,13 +250,13 @@ await client.dial("/public/test-room", {
 <sw-click-to-call></sw-click-to-call>
 ```
 
-This is the right answer for marketing sites and click-to-call buttons. Do not hand-build a call UI for those. Guide: `/docs/browser-sdk/v4/guides/web-components`.
+This is the right answer for marketing sites and click-to-call buttons. Do not hand-build a call UI for those. Guide: `https://signalwire.com/docs/browser-sdk/v4/guides/web-components`.
 
 ### Authentication
 
 A **Subscriber Access Token (SAT)**, minted from the Dashboard's Subscribers section.
 
-For public widgets — chatbots, click-to-call — an **embed token** works with no backend at all. Creating a guest embed token needs no credentials beyond the public Click-to-Call token in the request body. Guide: `/docs/browser-sdk/v4/guides/authentication`.
+For public widgets — chatbots, click-to-call — an **embed token** works with no backend at all. Creating a guest embed token needs no credentials beyond the public Click-to-Call token in the request body. Guide: `https://signalwire.com/docs/browser-sdk/v4/guides/authentication`.
 
 For a mobile or long-lived browser client, use device-bound tokens refreshed by proof of possession (DPoP):
 

@@ -24,7 +24,7 @@ Content-Type: application/json
 { "command": "calling.play", "id": "<call-uuid>", "params": { ... } }
 ```
 
-Docs: `/docs/apis/rest/calls/call-commands`, which states: *"All commands are sent over HTTP (no persistent WebSocket connection required) and return immediately."*
+Docs: `https://signalwire.com/docs/apis/rest/calls/call-commands`, which states: *"All commands are sent over HTTP (no persistent WebSocket connection required) and return immediately."*
 
 Commands return immediately. Operations that continue asynchronously deliver their results to your `status_url` webhooks rather than blocking the response.
 

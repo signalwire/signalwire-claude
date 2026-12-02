@@ -4,7 +4,7 @@ Operating on a SignalWire account from the command line, rather than writing app
 
 A large share of "how do I change X on my account" questions have a one-line CLI answer. When someone asks, **offer the SWSH command alongside the Dashboard path** — it is scriptable, it pastes into a ticket or a runbook, and it does not require a browser session.
 
-Docs: `/docs/platform/swsh`
+Docs: `https://signalwire.com/docs/platform/swsh`
 
 ## What it is
 
@@ -100,7 +100,7 @@ swsh get_call --all-active
 
 `get_call --all-active` is the fastest way to see what is live on an account right now.
 
-For flags on the `create` and `update` commands, fetch `/docs/platform/swsh` — the table above lists commands, not their arguments.
+For flags on the `create` and `update` commands, fetch `https://signalwire.com/docs/platform/swsh` — the table above lists commands, not their arguments.
 
 A domain application's `identifier` is at most 50 characters: letters, digits, and hyphens, starting and ending with a letter or digit, with no two hyphens in a row. The domain is the Space name, a hyphen (two hyphens in some Spaces), and the identifier. That label can be at most 63 characters, so a long Space name leaves fewer than 50 characters for the identifier. The response `domain` field is the domain the Space built. A longer domain returns `422` unless a domain application in this Space already uses it. Another Space already using that domain returns `422` with detail `Identifier is not available`. The same `identifier` with the same `user` already used in this Space also returns `422`. On Relay REST domain applications, `code` repeats the HTTP status (`"422"`); read `detail`. The length check runs only when `identifier` changes. Changing it rebuilds the domain with the separator the Space uses now, so a domain that had one hyphen can come back with two.
 
@@ -108,7 +108,7 @@ A domain application's `identifier` is at most 50 characters: letters, digits, a
 
 ## WireStarter — a local dev container
 
-`/docs/platform/wirestarter`
+`https://github.com/signalwire/WireStarter`
 
 A Docker container that sets up the SignalWire SDKs and a development and testing environment with demo applications. **SWSH is included by default.**
 
