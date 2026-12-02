@@ -1038,13 +1038,16 @@ sections:
   main:
     - answer: {}
     - ai:
-        prompt: |
-          You are a customer support agent.
-          Help the caller with their questions.
-          Transfer to a human if needed.
-        functions:
-          - name: transfer_to_human
-            web_hook: "https://yourserver.com/transfer"
+        prompt:
+          text: |
+            You are a customer support agent.
+            Help the caller with their questions.
+            Transfer to a human if needed.
+        SWAIG:
+          functions:
+            - function: transfer_to_human
+              description: Transfer the caller to a human agent.
+              web_hook_url: "https://yourserver.com/transfer"
 ```
 
 ## Custom Video Applications
