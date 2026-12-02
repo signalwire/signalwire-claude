@@ -52,7 +52,7 @@ So expect an early `turn` and `request` callback — and possibly an `insight` o
 |----------|------|-------------|
 | `prompt` | string/object | Operator prompt for coaching behavior. Plain string or POM (`text` / `pom`). Optional but strongly recommended (falls back to minimal default). SignalWire adds built-in sidecar role instructions automatically. |
 | `lang` | string | Single BCP-47 tag (e.g. `en-US`). Sets ASR language, shared with model as hint. |
-| `model` | string | Model for advice and end-of-call summaries. Suggested: `gpt-4o-mini`, `gpt-4.1-mini`, `gpt-4.1-nano`. |
+| `model` | string | Model for advice and end-of-call summaries. Suggested: `gpt-4o-mini`, `gpt-4.1-mini`. |
 | `direction` | array | Call legs to observe. **Must contain both `remote-caller` and `local-caller`.** Defaults to both; a single-leg value is rejected at start. |
 | `customer_role` | string, default `remote-caller` | Which leg is the customer, used as the turn-end trigger source. Strict enum: `remote-caller` or `local-caller`. |
 | `url` | string | Webhook URL for callbacks. When unset, callbacks publish only on relay topic `calling.ai.sidecar` (relay always fires; webhook is opt-in). Basic auth embeddable: `username:password@url`. |
