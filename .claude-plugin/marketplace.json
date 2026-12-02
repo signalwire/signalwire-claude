@@ -6,7 +6,7 @@
   },
   "metadata": {
     "description": "SignalWire development tools and knowledge base for building communication applications",
-    "version": "1.2.7"
+    "version": "1.2.3"
   },
   "plugins": [
     {
@@ -16,7 +16,7 @@
         "repo": "signalwire/signalwire-claude"
       },
       "description": "Build SignalWire voice, messaging, video, and voice AI applications: SWML call flows, SWAIG functions, the REST APIs, Relay, and the Server and Browser SDKs, with workflow guides, platform gotchas, and debugging help.",
-      "version": "1.2.7",
+      "version": "1.2.3",
       "author": {
         "name": "SignalWire",
         "email": "support@signalwire.com"
