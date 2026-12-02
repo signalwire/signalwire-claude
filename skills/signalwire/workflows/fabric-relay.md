@@ -13,7 +13,7 @@ SignalWire Fabric is a unified communication framework. Relay is SignalWire's JS
 
 The WebSocket path is for consuming events. If all you need is to tell a live call to do something, use the HTTP endpoint — see [Calling Commands over HTTP](#calling-commands-over-http) below.
 
-**No SDK for your language.** Use an SDK by default. Open one WebSocket to `wss://relay.signalwire.com`. The first message must be `signalwire.connect`. Otherwise, or if it is not sent within about 5 seconds, the socket closes with no response. Backend code uses version 2.0.0, the version the Server SDKs use, with a project ID and an API token. Calling events, messaging, provisioning, and `signalwire.receive` need a major version below 4. Version 4.0.0 is the Client protocol for Call Fabric and the browser, and it authenticates with a short-lived JWT. Never ship the API token to a browser. Docs: https://signalwire.com/docs/apis/relay/server (backend) and https://signalwire.com/docs/apis/relay/client (Call Fabric and WebRTC).
+**No SDK for your language.** Use an SDK by default. Open one WebSocket to `wss://relay.signalwire.com`. The first message must be `signalwire.connect`. Otherwise, or if it is not sent within about 5 seconds, the socket closes with no response. Backend code uses version 2.0.0, the version the Server SDKs use, with a project ID and an API token. A connection opened with `signalwire.connect` major version 4 receives no calling events, and the service refuses `signalwire.receive`, `signalwire.unreceive`, `signalwire.provision`, `messaging.send`, and every chat and video request on it, with error `-32001` (`Invalid client version for requested API`). Version 4.0.0 is the Client protocol for Call Fabric and the browser, and it authenticates with a short-lived JWT. Never ship the API token to a browser. Docs: https://signalwire.com/docs/apis/relay/server (backend) and https://signalwire.com/docs/apis/relay/client (Call Fabric and WebRTC).
 
 ## Calling Commands over HTTP
 
@@ -63,32 +63,35 @@ Two different call-control APIs exist, and they do not mix.
 
 ### Call Fabric Resources
 
-Everything in Fabric is a "resource":
+A Resource handles a call or message. An Address is how people and code reach it: a phone number, a SIP Address (SIP URI), or an alias. Each Address has exactly one handler Resource, and a Resource can have many Addresses. Deleting an Address never deletes the Resource. Deleting a Resource deletes its aliases, and a Resource still assigned as a handler can't be deleted.
 
-1. **Subscribers**: Internal users within your application
-2. **Relay Applications**: Your apps connected via WebSocket
+1. **Subscribers**: Users of your application whose devices ring
+2. **Relay Applications**: Hand calls and messages to your server over WebSocket
 3. **AI Agents**: Conversational AI endpoints
-4. **SWML Scripts**: Call flow documents
-5. **Video Rooms**: Video conference spaces
-6. **SIP Gateways**: External SIP connections
-7. **Fabric Addresses**: Routing identifiers (phone numbers, SIP URIs)
+4. **SWML Scripts**: SWML documents for call and message logic
+5. **Call Flows**: Visual call routing
+6. **Video Rooms**: Video conference spaces
+7. **SIP Credentials**: Username and password for SIP devices that register and place calls
+8. **SIP Gateways**: Connections from your Space to an external SIP network
+
+A SIP Address carries calls only. It is separate from a SIP Credential and a SIP Gateway. The URI is `sip:<user>@<YOUR_SPACE>-<domain>.dapp.signalwire.com`. The user defaults to `*`, and the REST API defaults the domain to `public`. An AI Agent added in the Dashboard can't take over an existing SIP Address.
 
 ### Subscribers
 
 Subscribers are internal account-holders in your SignalWire application - programmable identities within Call Fabric.
 
 **Key Properties**:
-- Always use private context (internal to your app)
+- First alias is private, from the display name or the email local part (for example `/private/john-doe`)
 - Can receive or initiate calls, messages, video sessions
 - Registered endpoints for communication
 
 #### Creating Subscribers (Dashboard)
 
-1. Go to **Call Fabric** > **Resources**
+1. Select **My Resources** in the left sidebar
 2. Click **+ Add**
 3. Select **Subscriber**
 4. Fill in:
-   - **Name**: Unique identifier (e.g., `alice`)
+   - **Email**: Required (e.g., `alice@example.com`)
    - **Display Name**: Human-readable name
    - **Password**: Authentication password
    - **Timezone**: User's timezone
@@ -102,15 +105,14 @@ import requests
 from requests.auth import HTTPBasicAuth
 
 response = requests.post(
-    f"{space_url}/api/fabric/subscribers",
+    f"{space_url}/api/fabric/resources/subscribers",
     auth=HTTPBasicAuth(project_id, api_token),
     json={
-        "name": "alice",
+        "email": "alice@example.com",
         "display_name": "Alice Smith",
         "password": "secure_password",
-        "timezone": "America/New_York",
-        "country": "US",
-        "region": "east"
+        "time_zone": "America/New_York",
+        "country": "US"
     }
 )
 
@@ -120,13 +122,7 @@ print(f"Subscriber created: {subscriber['id']}")
 
 #### Subscriber Addresses
 
-Subscribers have Fabric addresses for routing:
-
-```
-sip:alice@{space-id}.sip.signalwire.com
-```
-
-Use this address to call/message subscribers.
+Reach a Subscriber by alias, for example `/private/alice-smith` from the display name, or `/private/alice` from the email local part when there is no display name. `*.sip.signalwire.com` is the SIP Credential domain, not a Subscriber Address.
 
 ### Relay Applications
 
@@ -381,9 +377,9 @@ async function makeCall() {
 ```python
 # Create subscribers for employees
 employees = {
-    'alice': {'extension': '101', 'phone': '+15551111111'},
-    'bob': {'extension': '102', 'phone': '+15552222222'},
-    'charlie': {'extension': '103', 'phone': '+15553333333'}
+    'alice': {'extension': '101', 'phone': '+15551111111', 'alias': '/private/alice'},
+    'bob': {'extension': '102', 'phone': '+15552222222', 'alias': '/private/bob'},
+    'charlie': {'extension': '103', 'phone': '+15553333333', 'alias': '/private/charlie'}
 }
 
 class OfficePhone(Consumer):
@@ -409,9 +405,9 @@ class OfficePhone(Consumer):
             if info['extension'] == extension:
                 await call.play_tts(text=f"Connecting you to {name}")
 
-                # Call subscriber
-                subscriber_address = f"sip:{name}@{space_id}.sip.signalwire.com"
-                await call.connect([[subscriber_address]])
+                # Connect to the Subscriber by its alias, not a constructed /private/{name}
+                subscriber_alias = info["alias"]  # e.g. /private/alice
+                await call.connect([[{"type": "fabric", "params": {"to": subscriber_alias}}]])
                 return
 
         await call.play_tts(text="Extension not found")
@@ -420,13 +416,7 @@ class OfficePhone(Consumer):
 
 ### Subscriber Registration (SIP)
 
-Subscribers can register SIP devices to receive calls:
-
-1. **SIP URI**: `sip:username@{space-id}.sip.signalwire.com`
-2. **Username**: Subscriber name
-3. **Password**: Subscriber password
-4. **Server**: `{space-id}.sip.signalwire.com`
-5. **Port**: 5060 (UDP) or 5061 (TLS)
+To reach a Subscriber, use its alias (`/private/<name>`), not a `*.sip.signalwire.com` URI; that host is the SIP Credential domain. From a Relay call, pass the alias to `call.connect` as a `fabric` device.
 
 ## Advanced Patterns
 
@@ -440,7 +430,7 @@ class CallQueue(Consumer):
     def __init__(self):
         super().__init__()
         self.queue = deque()
-        self.available_agents = set(['agent1', 'agent2', 'agent3'])
+        self.available_agents = set(['/private/agent1', '/private/agent2', '/private/agent3'])  # Subscriber aliases
 
     async def on_incoming_call(self, call):
         await call.answer()
@@ -457,11 +447,9 @@ class CallQueue(Consumer):
             call = self.queue.popleft()
             agent = self.available_agents.pop()
 
-            # Connect to agent
-            agent_address = f"sip:{agent}@{space_id}.sip.signalwire.com"
-
+            # Connect to the agent by its Subscriber alias
             try:
-                await call.connect([[agent_address]])
+                await call.connect([[{"type": "fabric", "params": {"to": agent}}]])
             finally:
                 # Agent becomes available again when call ends
                 call.on('ended', lambda: self.available_agents.add(agent))
@@ -551,7 +539,9 @@ for addr in response.json()["data"]:
     print(f"{addr['name']}: {addr['type']}")
 ```
 
-A Subscriber client lists the addresses it can reach at `GET /api/fabric/subscriber/addresses` and fetches one at `GET /api/fabric/subscriber/addresses/{id}`, with a Subscriber Access Token. Those operations were previously served at `/api/fabric/addresses` and `/api/fabric/addresses/{id}`. The old paths still answer SAT requests with the same response. Pagination links on the list keep the old path. Both add `Deprecation: true` and a `Link` header naming `/api/fabric/subscriber/addresses` as the successor. No removal date is set.
+A Subscriber client lists the addresses it can reach at `GET /api/fabric/subscriber/addresses` and fetches one at `GET /api/fabric/subscriber/addresses/{id}`, with a Subscriber Access Token sent as a Bearer token. These routes reject a project API token. Those operations were previously served at `/api/fabric/addresses` and `/api/fabric/addresses/{id}`. The old paths still answer SAT requests with the same response. Pagination links on the list keep the old path. Both add `Deprecation: true` and a `Link` header naming `/api/fabric/subscriber/addresses` as the successor. No removal date is set.
+
+A SIP address's SIP domain is the Space name, a hyphen (two hyphens in some Spaces), and the Domain's name, or `public` or `private` for the built-in Domains. That label can be at most 63 characters. `POST /api/fabric/sip_addresses` and `PATCH /api/fabric/sip_addresses/{id}` return `422` with code `domain_too_long` on `context_id` when the Domain's name makes the label longer, unless this Space already uses that SIP domain. Another Space already using it returns `domain_not_available` on `context_id`.
 
 ### RELAY event fields
 
@@ -703,7 +693,7 @@ def schedule_cleanup(subscriber_id, minutes):
 - Internal to your SignalWire space
 - User management built-in
 - WebRTC registration support
-- Addressable as `sip:name@{space-id}.sip.signalwire.com`
+- Reachable at a private alias such as `/private/john-doe`
 
 **SIP Gateways:**
 - External SIP endpoints
@@ -719,41 +709,48 @@ def schedule_cleanup(subscriber_id, minutes):
 
 ### Core Concept
 
-Everything in SignalWire Fabric is an addressable resource:
+People and code reach a Resource through an Address. SignalWire creates one alias when you create the Resource. From REST, SWML `connect`, or a client, dial that alias as the full `/<context>/<name>`. Its Resource stays fixed: delete the alias and create one with the same name and context on the new Resource.
 
 ```yaml
-# Resource addressing format
-<context>/<name>
+# Alias format
+/<context>/<name>
 
 # Examples:
-public/main-ivr           # Public SWML script
-public/support-agent      # Public AI agent
-private/admin-dashboard   # Private video room
-office/queue-1           # Relay application in 'office' context
+/public/support-agent     # AI Agent added in the Dashboard
+/private/main-ivr         # SWML script stored in your Space
+/private/john-doe         # Subscriber
+/private/queue-1          # Relay Application
 ```
 
 ### Resource Types
 
-1. **Scripts** - SWML documents for call control
+1. **SWML Scripts** - SWML documents for calls and messages
 2. **AI Agents** - Conversational AI endpoints
-3. **Video Rooms** - Multi-party video conferences
-4. **Queues** - Call waiting/distribution
-5. **Subscribers** - User endpoints (SIP/WebRTC)
-6. **Relay Applications** - Your custom apps
+3. **Call Flows** - Visual call routing
+4. **Video Rooms** - Multi-party video conferences
+5. **Subscribers** - Users of your application whose devices ring
+6. **Relay Applications** - Your server apps over WebSocket
+7. **SIP Credentials** - Username and password for SIP devices that register and place calls
+8. **SIP Gateways** - Connections from your Space to an external SIP network
 
 ### Context Types
 
+Every project has two built-in contexts, `public` and `private`, which can't be changed.
+
 **Public Context:**
-- Accessible by anyone
-- Used for inbound calls from PSTN
-- AI agents, IVR scripts
+- Anyone, including unauthenticated callers, such as a call button on a website
+- First alias is public for types including an AI Agent added in the Dashboard, a SWML Script served from your own URL, a Video Room, a SIP Credential, and a SIP Gateway
+- The first alias of a Dashboard-added AI Agent takes audio calls only
 
 **Private Context:**
-- Only accessible by authenticated subscribers
-- Internal communication
-- Admin dashboards
+- Only authenticated users
+- First alias is private for a Subscriber, an AI Agent created with the REST API, a SWML Script stored in your Space, a Call Flow, and a Relay Application
 
-### Context Routing Patterns
+Phone numbers are placed in the `external` context, not one you choose. A number gives two Addresses, assigned independently: a calling Address and a messaging Address, each with its own handler.
+
+### RELAY application contexts
+
+The `contexts` list on a Relay `Consumer` is the application context the client listens on. It is not the Address alias context (`public` / `private`) and not the `external` context SignalWire assigns to phone numbers.
 
 ```python
 class MultiContextApp(Consumer):
@@ -761,7 +758,7 @@ class MultiContextApp(Consumer):
         self.project = os.getenv('SIGNALWIRE_PROJECT_ID')
         self.token = os.getenv('SIGNALWIRE_API_TOKEN')
 
-        # Listen on multiple contexts
+        # Listen on RELAY application contexts (not alias contexts)
         self.contexts = ['public', 'private', 'support', 'sales']
 
     async def on_incoming_call(self, call):
@@ -778,7 +775,7 @@ class MultiContextApp(Consumer):
             await self.handle_sales_call(call)
 
     async def handle_public_call(self, call):
-        """Handle calls from outside (PSTN)"""
+        """Handle calls on the public RELAY application context"""
         await call.answer()
         await call.play_tts(text="Welcome to our service")
         # Route to appropriate internal context...
