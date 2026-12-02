@@ -125,7 +125,7 @@ Recording URL sent to webhook when call ends.
 - `initial_timeout`: Seconds after the beep with no speech. SWML and Relay only
 - `status_url`: URL for `calling.call.record` events
 
-When `params.state` is `finished`, `params` includes `url`, `duration`, `size`, and `recording_id`. `no_input` means the caller left no message. A `calling.error` event has no `state`. Instructions after `record` can read `record_url`, which is set even when the caller left nothing, so check the event state before treating the file as a message. The file is also under **Storage** > **Recordings**, at `https://files.signalwire.com/<SPACE_ID>/<PROJECT_ID>/recordings/<RECORDING_ID>.wav`. That URL is public until Media URL protection is on, which then requires the project's API credentials to fetch it.
+When `params.state` is `finished`, `params` includes `url`, `duration`, `size`, and `recording_id`. `no_input` means the caller left no message. A `calling.error` event has no `state`. Instructions after `record` can read `record_url`, which is set even when the caller left nothing, so check the event state before treating the file as a message. The file is also under **Storage** > **Recordings**, at `https://files.signalwire.com/<SPACE_ID>/<PROJECT_ID>/recordings/<RECORDING_ID>.wav`. Anyone who has that URL can fetch it, whatever the Media URL protection setting says. The setting only applies when you fetch a recording through the REST API, so keep the URL private.
 
 On Relay, `record` returns when the command is accepted. Wait on the recording until the message ends. The URL is on that event when `state` is `finished`, and `no_input` means no message.
 
@@ -276,6 +276,12 @@ async def handle_call(call):
                 'from_number': caller,
             },
         }]])
+        # connect returns when accepted; hang up once the transfer fails or ends
+        await call.wait_for(
+            'calling.call.connect',
+            lambda e: e.params.get('connect_state') in ('failed', 'disconnected'),
+        )
+        await call.hangup()
     else:
         # Play voicemail message; play also returns when accepted
         greeting = await call.play_audio('https://example.com/voicemail.mp3')
