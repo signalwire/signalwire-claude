@@ -9,21 +9,27 @@ Condensing is done by an agent following CONDENSING.md. This script does the
 parts that must never vary, and the coverage check that catches a condensed
 file dropping a parameter, enum value, endpoint, status code, or default.
 
-  docs_mirror.py fetch --out DIR [--manifest FILE] [--urls-file FILE]... [URL...]
-        save pages under DIR and record their hashes (manifest defaults to DIR/manifest.json)
+  docs_mirror.py fetch --out DIR [--urls-file FILE]... [URL...]
+        save pages under DIR; the manifest is not touched
+  docs_mirror.py record --cache DIR --manifest FILE [--urls-file FILE]... [URL...]
+        mark pages processed: store the hash of each page's copy under DIR
   docs_mirror.py check --manifest FILE [--urls-file FILE]... [URL...]
-        list changed/new/removed pages; a page returning 404 or 410 counts as removed
+        list changed/new/removed pages; a page returning 404 or 410 counts as removed,
+        or as gone when it was never recorded; pages that failed to load are under errors
   docs_mirror.py coverage --condensed FILE SRC... exit 1 if anything is missing
   docs_mirror.py stamp SKILL.md YYYY-MM-DD       update the freshness date
   docs_mirror.py tokens FILE...                  approximate token counts
 """
 import argparse
 import hashlib
+import http.client
 import json
 import re
 import sys
+import time
 import urllib.error
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
@@ -31,7 +37,8 @@ from urllib.parse import unquote, urlparse
 
 BOILERPLATE = re.compile(r"^> (This page is for|Fetch clean Markdown)\b.*\n?", re.M)
 FENCE = re.compile(r"^```.*?^```[^\n]*\n?", re.M | re.S)
-SWML_PROP = re.compile(r"\*\*`([^`]+)`\*\*\s+`[^`]+`(.*)$", re.M)
+# Anchored so a bold code span mentioned mid-sentence is not taken for a property.
+SWML_PROP = re.compile(r"^\s*(?:[-*]\s+)?\*\*`([^`]+)`\*\*\s+`[^`]+`(.*)$", re.M)
 REST_FIELD = re.compile(r"^\s*[-*]\s+`([A-Za-z_][\w\-]*)`\s+\(", re.M)
 VALUE_TRIGGER = re.compile(
     r"\b(allowed|possible|supported|valid)\b[^`]*?\b(values?|names?|codecs?)\b", re.I
@@ -47,6 +54,9 @@ DEFAULT = re.compile(r"\bdefault:\s*(.+)$")
 DEFAULT_LINE = re.compile(r"^\*\*Default:\*\*\s*(.+)$")
 FRESHNESS = re.compile(r"(verified against live docs: )(\d{4}-\d{2}-\d{2}|never)")
 SINGLE_TOKEN = re.compile(r"^[\w.+\-@:/]+$")
+RETRY_DELAY = 2  # seconds before the one retry of a page that failed to load
+# HTTPError and URLError are OSErrors too, as is a timeout.
+TRANSIENT_ERRORS = (OSError, http.client.HTTPException, UnicodeDecodeError)
 
 
 def strip_boilerplate(md: str) -> str:
@@ -101,7 +111,9 @@ def extract_identifiers(md: str) -> dict[str, set[str]]:
 
 def _concrete_default(text: str) -> str | None:
     """The literal default value, or None when the default is descriptive."""
-    words = text.replace("\\", "").strip().rstrip(".").split()
+    text = text.replace("\\", "").strip().rstrip(".")
+    text = re.sub(r"^`([^`]+)`$", r"\1", text)  # a whole value in one code span: `swml app`
+    words = text.split()
     if not words:
         return None
     first = words[0].strip("[]'\"`()")
@@ -114,8 +126,12 @@ def _concrete_default(text: str) -> str | None:
     return None
 
 
+def _path(name: str) -> str:
+    return name.replace("[]", "")
+
+
 def extract_defaults(md: str) -> list[tuple[str, str]]:
-    """(leaf name, concrete default) pairs. Descriptive defaults are skipped."""
+    """(property path, concrete default) pairs. Descriptive defaults are skipped."""
     out = []
     current = None
     for line in _prose(md).splitlines():
@@ -123,7 +139,7 @@ def extract_defaults(md: str) -> list[tuple[str, str]]:
             current = None  # a heading or a REST field ends the previous property's scope
         prop = SWML_PROP.match(line)
         if prop:
-            current = _leaf(prop.group(1))
+            current = _path(prop.group(1))
             d = DEFAULT.search(prop.group(2))
         else:
             d = DEFAULT_LINE.match(line.strip()) if current else None
@@ -160,6 +176,17 @@ def _in_code(name: str, text: str) -> bool:
     return any(pattern.search(span) for span in _code(text))
 
 
+def _default_holders(path: str, lines: list[tuple[str, list[str]]]) -> list[str]:
+    """Lines (given with their code spans) that name the property by its full path,
+    or by its leaf name standing alone.
+
+    A leaf inside some other dotted path (`b.id` when looking for `a.id`) doesn't count,
+    so a default written on a sibling's line is caught.
+    """
+    full, bare = _word(path), re.compile(rf"(?<![\w\-.]){re.escape(_leaf(path))}(?![\w\-.\[])")
+    return [l for l, spans in lines if any(full.search(s) or bare.search(s) for s in spans)]
+
+
 @dataclass
 class Coverage:
     missing: dict[str, set[str]] = field(default_factory=dict)
@@ -194,9 +221,9 @@ def coverage(sources: list[str], condensed: str) -> Coverage:
         else:
             report.missing[kind] = {t for t in tokens if not _word(t).search(condensed)}
 
-    lines = condensed.splitlines()
+    lines = [(l, _code(_path(l))) for l in condensed.splitlines()]
     for name, value in sorted(defaults):
-        holders = [l for l in lines if _in_code(name, l)]
+        holders = _default_holders(name, lines)
         if holders and not any(_word(value).search(l) for l in holders):
             report.bad_defaults.append((name, value))
     return report
@@ -206,11 +233,17 @@ def content_hash(md: str) -> str:
     return hashlib.sha256(strip_boilerplate(md).strip().encode()).hexdigest()
 
 
-def changed_pages(manifest: dict, fresh: dict[str, str]) -> dict[str, list[str]]:
+def changed_pages(
+    manifest: dict, fresh: dict[str, str], gone: set[str] = frozenset(), errors: dict[str, str] | None = None
+) -> dict:
+    """A page that failed to load is listed under errors and nowhere else, never as removed."""
+    errors = errors or {}
     return {
         "changed": sorted(u for u, h in fresh.items() if u in manifest and manifest[u]["sha256"] != h),
         "new": sorted(u for u in fresh if u not in manifest),
-        "removed": sorted(u for u in manifest if u not in fresh),
+        "removed": sorted(u for u in manifest if u not in fresh and u not in errors),
+        "gone": sorted(u for u in gone if u not in manifest),
+        "errors": dict(sorted(errors.items())),
     }
 
 
@@ -228,10 +261,29 @@ def approx_tokens(text: str) -> int:
     return round(len(text) / 4)
 
 
+def _gone(e: Exception) -> bool:
+    return isinstance(e, urllib.error.HTTPError) and e.code in (404, 410)
+
+
 def fetch(url: str) -> str:
+    """The page's markdown. Retries a transient failure once; a 404 or 410 raises at once."""
+    try:
+        return _get(url)
+    except TRANSIENT_ERRORS as e:
+        if _gone(e):
+            raise
+    time.sleep(RETRY_DELAY)
+    return _get(url)
+
+
+def _get(url: str) -> str:
     req = urllib.request.Request(url, headers={"Accept": "text/markdown", "User-Agent": "signalwire-skill-docs-mirror/1.0"})
     with urllib.request.urlopen(req, timeout=30) as r:
-        return r.read().decode()
+        md = r.read().decode()
+    # The docs site answers a missing page with 200 and a "Page Not Found" body.
+    if strip_boilerplate(md).startswith("# Page Not Found\n"):
+        raise urllib.error.HTTPError(url, 404, "Page Not Found", {}, None)
+    return md
 
 
 def read_url_list(text: str) -> list[str]:
@@ -239,54 +291,72 @@ def read_url_list(text: str) -> list[str]:
     return [s for line in text.splitlines() if (s := line.strip()) and not s.startswith("#")]
 
 
-def fetch_hashes(urls: list[str]) -> dict[str, str]:
-    """Current content hash of each URL. Pages that are gone (404/410) are left out, so they show as removed."""
-    hashes = {}
-    for url in urls:
-        try:
-            hashes[url] = content_hash(fetch(url))
-        except urllib.error.HTTPError as e:
-            if e.code not in (404, 410):
-                raise
-    return hashes
+def _fetch_hash(url: str) -> tuple[str | None, str | None]:
+    """(hash, None) for a page that loaded, (None, None) for one that is gone (404/410),
+    (None, error) for one that failed."""
+    try:
+        return content_hash(fetch(url)), None
+    except TRANSIENT_ERRORS as e:
+        return None, None if _gone(e) else (str(e) or type(e).__name__)
+
+
+def fetch_hashes(urls: list[str]) -> tuple[dict[str, str], set[str], dict[str, str]]:
+    """(hash of each page that loaded, pages that are gone, pages that failed to load with the error)."""
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        results = dict(zip(urls, pool.map(_fetch_hash, urls)))
+    hashes = {u: h for u, (h, _) in results.items() if h}
+    errors = {u: e for u, (_, e) in results.items() if e}
+    gone = {u for u, (h, e) in results.items() if not h and not e}
+    return hashes, gone, errors
 
 
 def local_path(url: str) -> str:
-    path = urlparse(url).path.removeprefix("/docs/")
+    path = urlparse(url).path.removeprefix("/docs/").lstrip("/")
     return path if path.endswith(".md") else path + ".md"
+
+
+def read_manifest(path: Path) -> dict:
+    return json.loads(path.read_text()) if path.exists() else {}
 
 
 def main(argv: list[str]) -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = p.add_subparsers(dest="cmd", required=True)
-    f = sub.add_parser("fetch"); f.add_argument("--out", required=True); f.add_argument("--manifest")
+    f = sub.add_parser("fetch"); f.add_argument("--out", required=True)
+    r = sub.add_parser("record"); r.add_argument("--cache", required=True); r.add_argument("--manifest", required=True)
     c = sub.add_parser("check"); c.add_argument("--manifest", required=True)
-    for cmd in (f, c):
+    for cmd in (f, r, c):
         cmd.add_argument("--urls-file", action="append", default=[], help="pages.txt-style list of URLs; repeat for several lists")
         cmd.add_argument("urls", nargs="*")
     v = sub.add_parser("coverage"); v.add_argument("--condensed", required=True); v.add_argument("sources", nargs="+")
     s = sub.add_parser("stamp"); s.add_argument("skill_md"); s.add_argument("day")
     t = sub.add_parser("tokens"); t.add_argument("files", nargs="+")
     a = p.parse_args(argv)
-    if a.cmd in ("fetch", "check"):
+    if a.cmd in ("fetch", "record", "check"):
         for name in a.urls_file:
             a.urls += read_url_list(Path(name).read_text())
 
     if a.cmd == "fetch":
         out = Path(a.out)
-        manifest_path = Path(a.manifest) if a.manifest else out / "manifest.json"
-        manifest = json.loads(manifest_path.read_text()) if manifest_path.exists() else {}
         for url in a.urls:
             md = fetch(url)
             dest = out / local_path(url)
             dest.parent.mkdir(parents=True, exist_ok=True)
             dest.write_text(md)
-            manifest[url] = {"path": local_path(url), "sha256": content_hash(md), "fetched": date.today().isoformat()}
             print(f"{approx_tokens(md):>7}  {dest}")
+    elif a.cmd == "record":
+        cache, manifest_path = Path(a.cache), Path(a.manifest)
+        missing = [u for u in a.urls if not (cache / local_path(u)).exists()]
+        if missing:
+            sys.exit("not fetched, so nothing to record: " + ", ".join(missing))
+        manifest = read_manifest(manifest_path)
+        for url in a.urls:
+            md = (cache / local_path(url)).read_text()
+            manifest[url] = {"path": local_path(url), "sha256": content_hash(md), "recorded": date.today().isoformat()}
         manifest_path.write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n")
     elif a.cmd == "check":
-        manifest = json.loads(Path(a.manifest).read_text())
-        print(json.dumps(changed_pages(manifest, fetch_hashes(a.urls)), indent=2))
+        fresh, gone, errors = fetch_hashes(a.urls)
+        print(json.dumps(changed_pages(read_manifest(Path(a.manifest)), fresh, gone, errors), indent=2))
     elif a.cmd == "coverage":
         report = coverage([Path(s).read_text() for s in a.sources], Path(a.condensed).read_text())
         print(report.render())

@@ -130,13 +130,15 @@ Skip overviews, conceptual explainers, onboarding, and the changelog. The Compat
 
 Two more files hold the state between runs:
 
-- `manifest.json` records the hash of each page as last processed, for both lists. Commit it.
+- `manifest.json` records the hash of each page as last processed, for both lists. Commit it. The first `check` runs without it and reports every page as new.
 - `cache/` holds the raw pages from the latest fetch. It is ignored by git; delete it whenever you like.
 
 - **Daily:** run `tools/docs_mirror/docs_mirror.py check --manifest tools/docs_mirror/manifest.json --urls-file tools/docs_mirror/pages.txt --urls-file tools/docs_mirror/watch.txt`. Always pass both lists: a page in the manifest but in neither list is reported as removed.
-  - For each changed or new page in `pages.txt`, run `tools/docs_mirror/docs_mirror.py fetch --out tools/docs_mirror/cache --manifest tools/docs_mirror/manifest.json <url>`, re-condense it from the copy in `tools/docs_mirror/cache/`, and verify it.
+  - For each changed or new page in `pages.txt`, run `tools/docs_mirror/docs_mirror.py fetch --out tools/docs_mirror/cache <url>`, re-condense it from the copy in `tools/docs_mirror/cache/`, and verify it.
   - For each changed or new page in `watch.txt`, fetch it the same way and update the hand-written files as described in [Docs outside the reference](#docs-outside-the-reference).
-  - Fetch updates the page's hash in the manifest, so fetch only pages you are about to handle. If a page fails verification or you can't finish it, restore its manifest entry so the next run picks it up again.
+  - Once a page is handled (it passes verification, or its hand-written update is done), mark it processed with `tools/docs_mirror/docs_mirror.py record --cache tools/docs_mirror/cache --manifest tools/docs_mirror/manifest.json <url>`. This stores the hash of the copy you worked from. Don't record a page you couldn't finish; the next run reports it again.
+  - Pages under `errors` failed to load (a timeout or a 5xx, after one retry). They are not removed; the next run checks them again. Mention them in your run report if they fail two runs in a row.
+  - Pages under `gone` return 404 or 410 and were never processed, so the URL is likely wrong or the page moved. Find its current URL in the product index and fix the list, or remove it.
   - Compare the product indexes (the `llms.txt` files) with both lists to find new pages, and add each one to the list it belongs in.
   - When a page is removed or moved, flag it for review instead of keeping the old copy.
 - **First run:** `skills/signalwire/SKILL.md` doesn't mention `docs/` yet; it only carries the date as a hidden comment. In the same pull request that first fills `docs/` with every page in `pages.txt`, replace that comment with a section like this one and stamp it, so Claude knows the copy exists and when to trust it. Also update any SKILL.md sentence that still calls it "the bundled reference" so it names `docs/`.
