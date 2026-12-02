@@ -160,13 +160,13 @@ Load as an ES module from a CDN that rewrites Node built-ins — `esm.sh`, `jspm
 
 ```python
 response = requests.get(
-    f"{space_url}/api/video/rooms",
+    f"{space_url}/api/fabric/resources/conference_rooms",
     auth=HTTPBasicAuth(project_id, api_token)
 )
 
 rooms = response.json()['data']
 for room in rooms:
-    print(f"Room: {room['name']} - {room['display_name']}")
+    print(f"Room: {room['display_name']} - {room['id']}")
 ```
 
 ### Update Room Settings
@@ -213,212 +213,7 @@ response = requests.delete(
 - Browser-to-browser
 - Unified addressing scheme
 
-### Call Widget Embedding
-
-Simple HTML embed for instant video calling:
-
-```html
-<div id="sw-video-container"></div>
-<script>
-!function(){
-  var e=document.createElement("script");
-  e.async=!0,
-  e.src="https://YOURSPACE.signalwire.com/relay/sdk.js",
-  document.head.appendChild(e);
-}();
-</script>
-```
-
-### Widget Parameters
-
-```javascript
-{
-  token: "room_token_here",
-  username: "Agent Name",
-  theme: "dark", // or "light"
-  audio: true,
-  video: true,
-  memberList: true,
-  chat: true,
-  devicePicker: false, // Skip device selection screen
-  prejoin: false // Skip waiting room
-}
-```
-
-## Room Session Monitoring
-
-### Tracking Room Activity
-
-```javascript
-const { Video } = require('@signalwire/realtime-api');
-
-async function monitorRoom() {
-  const client = new Video.Client({
-    project: process.env.SIGNALWIRE_PROJECT_ID,
-    token: process.env.SIGNALWIRE_API_TOKEN
-  });
-
-  const roomSession = await client.video.roomSessions.get({
-    roomName: 'support-room'
-  });
-
-  // Monitor member events
-  roomSession.on('member.joined', (member) => {
-    console.log(`${member.name} joined`);
-
-    // Update UI, send notifications
-    notifyAdmins(`${member.name} joined the room`);
-  });
-
-  roomSession.on('member.talking', (member) => {
-    const talkTime = Date.now() - member.talkStartTime;
-
-    // Track speaking time for analytics
-    updateMetrics(member.name, talkTime);
-
-    // Highlight active speaker in UI
-    highlightSpeaker(member.id);
-  });
-
-  roomSession.on('member.left', (member) => {
-    console.log(`${member.name} left`);
-
-    // Calculate session duration
-    const duration = Date.now() - member.joinTime;
-    logMemberSession(member.name, duration);
-  });
-
-  roomSession.on('recording.started', () => {
-    console.log('Recording started');
-
-    // Notify all members
-    notifyAllMembers('This session is now being recorded');
-  });
-
-  roomSession.on('recording.ended', (recording) => {
-    console.log('Recording ended');
-
-    // Process recording
-    processRecording(recording.url);
-  });
-}
-```
-
-### Analytics Dashboard
-
-```javascript
-class RoomAnalytics {
-  constructor(roomName) {
-    this.roomName = roomName;
-    this.members = {};
-    this.talkingTime = {};
-  }
-
-  trackMember(member) {
-    this.members[member.id] = {
-      name: member.name,
-      joinTime: Date.now(),
-      leaveTime: null,
-      talkingTime: 0
-    };
-  }
-
-  updateTalkingTime(memberId, duration) {
-    if (this.members[memberId]) {
-      this.members[memberId].talkingTime += duration;
-    }
-  }
-
-  getMemberLeft(memberId) {
-    if (this.members[memberId]) {
-      this.members[memberId].leaveTime = Date.now();
-    }
-  }
-
-  generateReport() {
-    return {
-      roomName: this.roomName,
-      totalMembers: Object.keys(this.members).length,
-      members: Object.values(this.members).map(m => ({
-        name: m.name,
-        duration: (m.leaveTime || Date.now()) - m.joinTime,
-        talkingTime: m.talkingTime,
-        talkingPercentage: (m.talkingTime / ((m.leaveTime || Date.now()) - m.joinTime)) * 100
-      }))
-    };
-  }
-}
-```
-
-## Programmable Video Conference Setup
-
-### Quick Dashboard Setup
-
-1. Navigate to **Video** section in Dashboard
-2. Click **Create New**
-3. Configure:
-   - **Room name**: `team-standup`
-   - **Size**: Participants limit (e.g., 50)
-   - **Layout**: Grid, spotlight, custom
-   - **Quality settings**: 720p, 1080p, 1440p
-   - **Recording on start**: Enable/disable
-   - **Enable chat**: Yes/no
-   - **Room previews**: Show/hide video before joining
-
 ## Click-to-Call Widget Patterns
-
-### Browser-Based Calling
-
-```html
-<div id="call-widget"></div>
-<script src="https://cdn.signalwire.com/call-widget.js"></script>
-<script>
-SignalWire.CallWidget({
-  token: 'YOUR_CLICK_TO_CALL_TOKEN',
-  element: '#call-widget',
-  resource: '/public/your-agent-address',
-  theme: 'dark',
-  callerId: 'Customer Support'
-});
-</script>
-```
-
-### Configuration
-
-Get token from Dashboard > Click to Call:
-
-```javascript
-// Initialize click-to-call
-const callWidget = SignalWire.CallWidget({
-  // Token from Dashboard
-  token: 'CTT_xxxxxxxxxxxxxxxxxxxxxxx',
-
-  // Widget container
-  element: '#call-widget',
-
-  // Connect to AI agent or SWML script
-  resource: '/public/support-agent',
-
-  // Customization
-  theme: 'dark',
-  position: 'bottom-right',
-  buttonText: 'Call Support',
-  callerId: 'Website Visitor',
-
-  // Audio/video settings
-  audio: true,
-  video: false
-});
-
-// Event handling
-callWidget.on('call.started', () => {
-  console.log('Call started');
-});
-
-callWidget.on('call.ended', () => {
-  console.log('Call ended');
-});
-```
 
 ### No Server Infrastructure Needed
 
@@ -444,22 +239,6 @@ sections:
 ```
 
 ## Production Video Tips
-
-### Quality Settings
-
-```python
-# Create room with optimal quality
-response = requests.post(
-    f"{space_url}/api/video/rooms",
-    auth=HTTPBasicAuth(project_id, api_token),
-    json={
-        "name": "high-quality-meeting",
-        "quality": "1080p",  # or "720p", "1440p"
-        "max_participants": 25,  # Lower for better quality
-        "enable_simulcast": True  # Adaptive quality
-    }
-)
-```
 
 ### Recording Management
 
