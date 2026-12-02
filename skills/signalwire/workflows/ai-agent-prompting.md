@@ -325,13 +325,7 @@ Strategic silence can make conversations feel more natural.
 
 ### Transparent Barge
 
-SignalWire's barge handling:
-- AI removes last response when interrupted
-- Rolls up multiple interruptions into one query
-- Provides more pertinent answers
-- Two logs available: raw and processed
-
-This holds while transparent barge is on, which is the default. Setting `barge_match_string` turns it off, even when `transparent_barge` is set to `true`.
+`params.transparent_barge` defaults to on. It lets the caller correct or extend what they just said. When the next statement begins within `transparent_barge_max_time` (default `3000` ms) of the previous one, the agent's turn in between is discarded and the two statements go to the model as one, each part as said. The window runs from when the previous final transcript arrived to when the next statement began: its first partial with words, its final transcript if no partial came first, or the first keypad key. Inside the window the turn is discarded whether the reply was whole, partial, or not started, and whether or not any of it played. A request still in flight is cancelled. At or past the window, the agent's turn stands, the new words are their own turn, and a request in flight plays. `0` means no limit. Speech the barge settings hold back never discards a turn on its own. With `barge_functions` off, a turn whose function ran is kept. The greeting is never discarded. Setting `barge_match_string` turns transparent barge off even when the param is `true`.
 
 See [Interruptions (barge-in)](ai-agent-turn-taking.md#interruptions-barge-in).
 
