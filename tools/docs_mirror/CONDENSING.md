@@ -52,7 +52,7 @@ Source: https://signalwire.com/docs/swml/reference/calling/connect.md
 
 A file condensed from several pages lists each one, and each endpoint block repeats its own source URL.
 
-Write one line per parameter, with its name in backticks and its type, required or default, and allowed values on that same line. The coverage check only counts a parameter or an allowed value as present when it is inside backticks, and checks a default on the line that starts with the parameter's name, with the value right after the word: `default 60`, `(default: 60)` or `defaults to 60`. A default that the source gives on its own line (`**Default:** …`) goes on the parameter's line. A default shown only in a fenced example doesn't count.
+Write one line per parameter, with its name in backticks and its type, required or default, and allowed values on that same line. The coverage check only counts a parameter or an allowed value as present when it is inside inline backticks (not a fenced example), and checks a default on the line that starts with the parameter's name, with the value right after the word: `default 60`, `(default: 60)` or `defaults to 60`. A default that the source gives on its own line (`**Default:** …`) goes on the parameter's line. A default shown only in a fenced example doesn't count.
 
 ```
 - `timeout` int, default 60 — seconds to wait for an answer
@@ -133,7 +133,7 @@ Two more files hold the state between runs:
 - `manifest.json` records the hash of each page as last processed, for both lists. Commit it. The first `check` runs without it and reports every page as new.
 - `cache/` holds the raw pages from the latest fetch. It is ignored by git; delete it whenever you like.
 
-- **Daily:** run `tools/docs_mirror/docs_mirror.py check --manifest tools/docs_mirror/manifest.json --urls-file tools/docs_mirror/pages.txt --urls-file tools/docs_mirror/watch.txt`. Always pass both lists: a page in the manifest but in neither list is reported as removed.
+- **Daily:** run `tools/docs_mirror/docs_mirror.py check --manifest tools/docs_mirror/manifest.json --urls-file tools/docs_mirror/pages.txt --urls-file tools/docs_mirror/watch.txt`. Pass both lists. A recorded page is reported as removed when it is gone, or when it is in neither `pages.txt` nor `watch.txt`.
   - For each changed or new page in `pages.txt`, run `tools/docs_mirror/docs_mirror.py fetch --out tools/docs_mirror/cache <url>`, re-condense it from the copy in `tools/docs_mirror/cache/`, and verify it.
   - For each changed or new page in `watch.txt`, fetch it the same way and update the hand-written files as described in [Docs outside the reference](#docs-outside-the-reference).
   - Once a page is handled (it passes verification, or its hand-written update is done), mark it processed with `tools/docs_mirror/docs_mirror.py record --cache tools/docs_mirror/cache --manifest tools/docs_mirror/manifest.json <url>`. This stores the hash of the copy you worked from. Don't record a page you couldn't finish; the next run reports it again.

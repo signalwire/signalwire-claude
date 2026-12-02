@@ -38,6 +38,8 @@ The condensing agents probed the check by deleting facts from copies of their ou
 - status code
 - short literal default, including deprecated defaults and defaults given on their own line
 
+`source/` keeps the verbatim live pages the pilot condensed, as they were on the pilot date. They are the coverage check's regression fixtures: `test_docs_mirror.py` runs the check on every pair in `condensed/` and `source/`, so a change to the check that would fail a real page shows up in CI. `source/manifest.json` records each page's URL and hash.
+
 It still can't see behavior rules, descriptive or prose-only defaults, whether a value is listed under the right field, or differences between modes that share a parameter name. CONDENSING.md has the condensing agent check those by hand.
 
 ## Possible problems in the live docs, found while condensing

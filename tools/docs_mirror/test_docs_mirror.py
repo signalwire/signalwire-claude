@@ -319,10 +319,10 @@ def test_code_fences_do_not_break_span_matching():
     assert report.missing["fields"] == set(), report.render()
 
 
-def test_field_inside_fenced_block_counts_as_code():
+def test_field_only_in_a_fenced_example_is_missing():
     condensed = "```yaml\napp_name: x\n```\n"
     report = dm.coverage([PARAMS_PAGE], condensed)
-    assert "app_name" not in report.missing["fields"]
+    assert "app_name" in report.missing["fields"]
 
 
 
@@ -586,9 +586,14 @@ def test_multiword_backticked_default_is_checked():
     assert dm.extract_defaults(page) == [("params.app_name", "swml app")]
 
 
-@pytest.mark.parametrize("default", ["`false` (when unset)", "false (when unset)", '"" (empty string)', "[] (empty)"])
-def test_descriptive_default_with_a_literal_in_front_is_not_checked(default):
+@pytest.mark.parametrize("default", ['"" (empty string)', "[] (empty)"])
+def test_descriptive_default_with_an_empty_literal_in_front_is_not_checked(default):
     assert dm.extract_defaults(f"**`foo`** `string` — default: {default}\n") == []
+
+
+@pytest.mark.parametrize("default", ["`false` (when unset)", "false (when unset)"])
+def test_literal_followed_by_a_parenthetical_is_the_default(default):
+    assert dm.extract_defaults(f"**`foo`** `string` — default: {default}\n") == [("foo", "false")]
 
 
 def test_error_without_a_message_counts_as_an_error_not_gone(monkeypatch):
@@ -735,7 +740,7 @@ def test_local_path_rejects_unsafe_or_ambiguous_urls(url):
 
 def test_longer_fence_wraps_shorter_fences():
     text = "````md\n```yaml\nfoo: 1\n```\n````\n`bar`"
-    assert dm._code(text) == ["```yaml", "foo: 1", "```", "bar"]
+    assert [kind for kind, _ in dm._lines(text)] == ["fence", "code", "code", "code", "fence", "prose"]
 
 
 def test_unclosed_rest_parenthesis_does_not_hide_the_next_field():
@@ -848,6 +853,89 @@ def test_numeric_bullets_with_a_note_are_not_fields():
 def test_bold_default_moved_onto_the_parameter_line_counts():
     source = "**`a.timeout`** `integer` — default: 60\n"
     assert dm.coverage([source], "- `timeout` integer, **Default:** `60`\n").ok
+
+
+# Round 5 review
+
+@pytest.mark.parametrize("default, value", [
+    ("spell,number", "spell,number"),
+    ("`bar`. Only used when x.", "bar"),
+    ("none, unless set", "none"),
+])
+def test_default_literal_with_comma_or_trailing_sentence(default, value):
+    assert dm.extract_defaults(f"**`x`** `string` — default: {default}\n") == [("x", value)]
+
+
+def test_nested_property_written_as_a_path_suffix():
+    source = ("**`connect.timeout`** `int` — default: 60\n\n"
+              "**`connect.parallel[].timeout`** `int` — default: 30\n")
+    condensed = "- `timeout` int, default 60\n- `parallel[].timeout` int, default 30\n"
+    assert dm.coverage([source], condensed).ok, dm.coverage([source], condensed).render()
+
+
+def test_swapped_defaults_under_indented_parents_are_caught():
+    source = ("**`connect.timeout`** `int` — default: 60\n\n"
+              "**`parallel[].timeout`** `int` — default: 30\n")
+    swapped = ("- `connect` object\n  - `timeout` int, default 30\n"
+               "- `parallel[]` list\n  - `timeout` int, default 60\n")
+    right = ("- `connect` object\n  - `timeout` int, default 60\n"
+             "- `parallel[]` list\n  - `timeout` int, default 30\n")
+    assert dm.coverage([source], swapped).bad_defaults
+    assert dm.coverage([source], right).ok, dm.coverage([source], right).render()
+
+
+def test_bare_source_property_matches_a_nested_condensed_line():
+    source = "## Single\n\n**`timeout`** `int` — default: 60\n\n## Parallel\n\n**`timeout`** `int` — default: 30\n"
+    condensed = "- `timeout` int, default 60\n- `parallel` object\n  - `timeout` int, default 30\n"
+    assert dm.coverage([source], condensed).ok, dm.coverage([source], condensed).render()
+
+def test_page_left_out_of_this_run_is_not_removed_while_still_listed(tmp_path, monkeypatch, capsys):
+    ref, guide = "https://signalwire.com/docs/swml/reference/a.md", "https://signalwire.com/docs/platform/b.md"
+    pages, watch = tmp_path / "pages.txt", tmp_path / "watch.txt"
+    pages.write_text(f"{ref}\n")
+    watch.write_text(f"{guide}\n")
+    monkeypatch.setattr(dm, "LIST_FILES", [pages, watch])
+    _fake_fetch(monkeypatch, {ref: "# a\n"})
+    manifest = tmp_path / "manifest.json"
+    manifest.write_text(json.dumps({ref: {"sha256": dm.content_hash("# a\n")}, guide: {"sha256": "x"}}))
+    capsys.readouterr()
+    dm.main(["check", "--manifest", str(manifest), "--urls-file", str(pages)])  # watch.txt forgotten
+    assert json.loads(capsys.readouterr().out)["removed"] == []
+
+    watch.write_text("")  # dropped from its list: now it is removed
+    dm.main(["check", "--manifest", str(manifest), "--urls-file", str(pages)])
+    assert json.loads(capsys.readouterr().out)["removed"] == [guide]
+
+
+def test_tilde_fence_is_code():
+    page = "~~~yaml\n**`x`** `int` — default: 5\n~~~\n"
+    assert dm.extract_defaults(page) == []
+    assert "x" not in dm.extract_identifiers(page)["fields"]
+
+
+def test_soft_404_without_trailing_newline(monkeypatch):
+    _serve(monkeypatch, b"# Page Not Found")
+    with pytest.raises(dm.urllib.error.HTTPError):
+        dm._get("https://signalwire.com/docs/x.md")
+
+
+PILOT = Path(__file__).parent / "pilot"
+
+
+def _pilot_pairs():
+    for condensed in sorted((PILOT / "condensed").rglob("*.md")):
+        rel = condensed.relative_to(PILOT / "condensed")
+        single = PILOT / "source" / rel
+        sources = [single] if single.exists() else sorted((PILOT / "source" / rel.with_suffix("")).glob("*.md"))
+        yield pytest.param(condensed, sources, id=str(rel))
+
+
+@pytest.mark.parametrize("condensed, sources", list(_pilot_pairs()))
+def test_pilot_condensed_pages_pass_coverage(condensed, sources):
+    """The pilot's verbatim sources are the check's regression fixtures."""
+    assert sources
+    report = dm.coverage([s.read_text() for s in sources], condensed.read_text(), [str(s) for s in sources])
+    assert report.ok, report.render()
 
 if __name__ == "__main__":
     sys.exit(pytest.main([__file__, "-q"]))

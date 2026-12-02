@@ -37,7 +37,7 @@ from pathlib import Path
 from urllib.parse import unquote, urlparse
 
 BOILERPLATE = re.compile(r"^> (This page is for|Fetch clean Markdown)\b.*\n?", re.M)
-FENCE = re.compile(r"^\s*(`{3,})")
+FENCE = re.compile(r"^\s*(`{3,}|~{3,})")
 # Anchored so a bold code span mentioned mid-sentence is not taken for a property.
 SWML_PROP = re.compile(r"^\s*(?:[-*]\s+)?\*\*`([^`]+)`\*\*\s+`[^`]+`(.*)$", re.M)
 REST_FIELD = re.compile(r"^\s*[-*]\s+`([A-Za-z_][^`\s]*)`\s+\(([^)\n]*)\)?", re.M)
@@ -61,10 +61,15 @@ STATES_DEFAULT = re.compile(r"\bdefaults?\b", re.I)
 # The code span a condensed line starts with: the name of the property the line describes.
 OWN_NAME = re.compile(r"^\s*(?:[-*]\s+)?`([^`]+)`")
 FRESHNESS = re.compile(r"(verified against live docs: )(\d{4}-\d{2}-\d{2}|never)")
-SINGLE_TOKEN = re.compile(r"^[\w.+\-@:/]+$")
+# Where a plain default ends: a comma or period followed by a space, a semicolon, an opening
+# parenthesis, or a spaced dash. A comma inside a token (spell,number or 1,000) doesn't end it.
+VALUE_END = re.compile(r"[,.]\s|;|\s\(|\s[—–-]\s")
+SINGLE_TOKEN = re.compile(r"^[\w.+\-@:/]+(,[\w.+\-@:/]+)*$")  # spell,number
 NUMBER = re.compile(r"-?(\d{1,3}(,\d{3})+|\d+)(\.\d+)?")
 # Ends a token so a number doesn't match inside a longer one (`0` in `0.5` or `10.0`).
 WORD_END = r"(?![\w\-])(?!\.\d)"
+# The page lists. A recorded page in neither is reported as removed.
+LIST_FILES = [Path(__file__).parent / "pages.txt", Path(__file__).parent / "watch.txt"]
 RETRY_DELAY = 2  # seconds before the one retry of a page that failed to load
 # HTTPError and URLError are OSErrors too, as is a timeout.
 TRANSIENT_ERRORS = (OSError, http.client.HTTPException, UnicodeDecodeError)
@@ -77,20 +82,21 @@ def strip_boilerplate(md: str) -> str:
 def _lines(text: str):
     """(kind, line) for each line: "fence" for a fence delimiter, "code" inside a fenced
     block, "prose" otherwise. A fence closes only on a fence at least as long as the one
-    that opened it, so a ```` block can wrap ``` blocks. A line with more backticks after
-    the opening run (```js```) is inline code, not a fence, and a fence that never closes
-    leaves the rest of the text as prose."""
-    open_len, block = 0, []
+    that opened it, of the same character (``` or ~~~), so a ```` block can wrap ``` blocks.
+    A line with more backticks after the opening run (```js```) is inline code, not a fence,
+    and a fence that never closes leaves the rest of the text as prose."""
+    opener, block = "", []
     for line in text.splitlines():
         fence = FENCE.match(line)
-        if not open_len and fence and "`" not in line[fence.end():]:
-            open_len, block = len(fence.group(1)), [line]
-        elif open_len and fence and len(fence.group(1)) >= open_len and not line.strip().strip("`"):
+        run = fence.group(1) if fence else ""
+        if not opener and fence and "`" not in line[fence.end():]:
+            opener, block = run, [line]
+        elif opener and run[:1] == opener[0] and len(run) >= len(opener) and not line.strip().strip(run[0]):
             yield "fence", block[0]
             yield from (("code", l) for l in block[1:])
             yield "fence", line
-            open_len, block = 0, []
-        elif open_len:
+            opener, block = "", []
+        elif opener:
             block.append(line)
         else:
             yield "prose", line
@@ -177,9 +183,12 @@ def extract_identifiers(md: str) -> dict[str, set[str]]:
 
 def _concrete_default(text: str) -> str | None:
     """The literal default value, or None when the default is descriptive."""
-    text = text.replace("\\", "").strip().rstrip(".")
-    text = re.sub(r"^`([^`]+)`$", r"\1", text)  # a whole value in one code span: `swml app`
-    words = text.split()
+    text = text.replace("\\", "").strip()
+    if span := CODE_SPAN.match(text):  # `swml app`, or `bar`. Only used when x.
+        text = span.group(1)
+    else:  # the value ends where a clause starts: "none, unless set", "false (when unset)"
+        text = VALUE_END.split(text, maxsplit=1)[0]
+    words = text.rstrip(".").split()
     if not words:
         return None
     first = words[0].strip("[]'\"`()")
@@ -237,30 +246,51 @@ def _endpoint(token: str) -> re.Pattern:
     return re.compile(rf"(?<![\w\-]){verb}\s+(?:https?://[^\s/]+)?{re.escape(path)}(?![\w\-/{{])")
 
 
-def _code(text: str) -> list[str]:
-    """Fenced block bodies plus inline code spans, matched one line at a time."""
-    code = []
+@dataclass
+class CondensedLine:
+    text: str
+    spans: list[str]  # inline code spans, `[]` removed; empty for lines in a fenced block
+    path: str | None  # the property the line describes, with its indented parents: connect.timeout
+
+
+def _condensed_lines(text: str) -> list[CondensedLine]:
+    out, parents = [], []  # parents: (indent, name) of the enclosing bullets
     for kind, line in _lines(text):
-        if kind == "code":
-            code.append(line)
-        elif kind == "prose":
-            code += CODE_SPAN.findall(line)
-    return code
+        if kind != "prose":
+            out.append(CondensedLine(line, [], None))
+            continue
+        if line.startswith("#"):
+            parents = []
+        path = None
+        if m := OWN_NAME.match(line):
+            indent = len(line) - len(line.lstrip())
+            parents = [p for p in parents if p[0] < indent] + [(indent, _path(m.group(1)))]
+            path = ".".join(name for _, name in parents)
+        out.append(CondensedLine(line, CODE_SPAN.findall(_path(line)), path))
+    return out
 
 
-def _default_holders(path: str, lines: list[tuple[str, list[str]]]) -> list[str]:
-    """Lines (given with their code spans) that name the property by its full path,
-    or by its leaf name standing alone. Narrowed, in order of preference, to the lines that
-    start with the property's name and state a default, then any that start with its name,
-    then any that state a default, so a cross-reference can't vouch for the value.
+def _is_suffix(short: str, path: str) -> bool:
+    """`short` names `path` by its last segments: `timeout` and `parallel.timeout` name
+    `connect.parallel.timeout`; `b.id` doesn't name `a.id`."""
+    return path == short or path.endswith("." + short)
 
-    A leaf inside some other dotted path (`b.id` when looking for `a.id`) doesn't count,
-    so a default written on a sibling's line is caught.
-    """
-    full, bare = _word(path), re.compile(rf"(?<![\w\-.]){re.escape(_leaf(path))}(?![\w\-.\[])")
-    names = lambda s: bool(full.search(s) or bare.search(s))
-    holders = [l for l, spans in lines if any(map(names, spans))]
-    own = [l for l in holders if (m := OWN_NAME.match(l)) and names(_path(m.group(1)))]
+
+def _default_holders(path: str, lines: list[CondensedLine]) -> list[str]:
+    """Lines that describe the property or mention it by a trailing part of its path.
+    Narrowed, in order of preference, to the lines that describe it and state a default,
+    then any that describe it, then any that state a default, so a cross-reference can't
+    vouch for the value. A line describes the property when it starts with its name and
+    its indented parents complete a trailing part of the path."""
+    segments = path.split(".")
+    mentions = [re.compile(rf"(?<![\w\-.]){re.escape('.'.join(segments[i:]))}(?![\w\-.\[])")
+                for i in range(len(segments))]
+    # A source property with no parent path (its scope came from a heading) is described by
+    # any line whose path ends in its name.
+    describes = (lambda p: _is_suffix(path, p)) if "." not in path else (lambda p: _is_suffix(p, path))
+    own = [l.text for l in lines if l.path and describes(l.path)]
+    holders = own + [l.text for l in lines if l.text not in own
+                     and any(m.search(s) for m in mentions for s in l.spans)]
     stating = [l for l in holders if STATES_DEFAULT.search(l)]
     return [l for l in own if l in stating] or own or stating or holders
 
@@ -297,7 +327,8 @@ def coverage(sources: list[str], condensed: str, names: list[str] | None = None)
             wanted[k] |= v
         defaults |= set(src_defaults)
 
-    spans = _code(condensed)
+    lines = _condensed_lines(condensed)
+    spans = [s for l in lines for s in l.spans]
     for kind, tokens in wanted.items():
         if kind in ("fields", "values"):
             report.missing[kind] = {t for t in tokens if not any(map(_word(t).search, spans))}
@@ -306,7 +337,6 @@ def coverage(sources: list[str], condensed: str, names: list[str] | None = None)
         else:
             report.missing[kind] = {t for t in tokens if not _word(t).search(condensed)}
 
-    lines = [(l, _code(_path(l))) for l in condensed.splitlines()]
     for name, value in sorted(defaults):
         holders = _default_holders(name, lines)
         if not any(map(_stated_default(value).search, holders)):  # no holder: only in an example, or nowhere
@@ -321,13 +351,19 @@ def content_hash(md: str) -> str:
 def changed_pages(
     manifest: dict, fresh: dict[str, str], gone: set[str] = frozenset(),
     moved: dict[str, str] | None = None, errors: dict[str, str] | None = None,
+    listed: set[str] | None = None,
 ) -> dict:
-    """A page that moved or failed to load is listed under moved or errors and nowhere else."""
+    """A page that moved or failed to load is listed under moved or errors and nowhere else.
+
+    A recorded page is removed when it is gone, or when it is in none of the lists
+    (`listed`). One that is still listed but wasn't checked this run is left alone.
+    Without `listed`, every recorded page that wasn't fetched counts as removed."""
     moved, errors = moved or {}, errors or {}
     return {
         "changed": sorted(u for u, h in fresh.items() if u in manifest and manifest[u]["sha256"] != h),
         "new": sorted(u for u in fresh if u not in manifest),
-        "removed": sorted(u for u in manifest if u not in fresh and u not in moved and u not in errors),
+        "removed": sorted(u for u in manifest if u not in fresh and u not in moved and u not in errors
+                          and (listed is None or u in gone or u not in listed)),
         "gone": sorted(u for u in gone if u not in manifest),
         "moved": dict(sorted(moved.items())),
         "errors": dict(sorted(errors.items())),
@@ -394,7 +430,7 @@ def _get(url: str) -> str:
             raise Moved(url, r.geturl())
         md = r.read().decode().replace("\r\n", "\n")
     # The docs site answers a missing page with 200 and a "Page Not Found" body.
-    if strip_boilerplate(md).startswith("# Page Not Found\n"):
+    if strip_boilerplate(md).split("\n", 1)[0].strip() == "# Page Not Found":
         raise urllib.error.HTTPError(url, 404, "Page Not Found", {}, None)
     return md
 
@@ -503,7 +539,9 @@ def main(argv: list[str]) -> int:
             manifest[url] = {"path": local_path(url), "sha256": content_hash(md), "recorded": date.today().isoformat()}
         manifest_path.write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n")
     elif a.cmd == "check":
-        print(json.dumps(changed_pages(read_manifest(Path(a.manifest)), **fetch_hashes(a.urls)), indent=2))
+        listed = set(a.urls).union(*(read_url_list(f.read_text()) for f in LIST_FILES if f.exists()))
+        report = changed_pages(read_manifest(Path(a.manifest)), **fetch_hashes(a.urls), listed=listed)
+        print(json.dumps(report, indent=2))
     elif a.cmd == "coverage":
         report = coverage([Path(s).read_text() for s in a.sources], Path(a.condensed).read_text(), a.sources)
         print(report.render())
