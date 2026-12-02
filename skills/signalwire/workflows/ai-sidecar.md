@@ -203,7 +203,7 @@ Platform POSTs JSON to the function's `web_hook_url` (smaller field set than the
 | `toggle_functions` | Enable/disable functions mid-conversation (`function` name + active state). |
 | `settings` | Accepted when `swaig_allow_settings` is true. Does not change evaluations; they keep the sidecar `model` and default model settings. |
 | `SWML` | Run a SWML document on the call. Gated by `swaig_allow_swml`; `transfer: true` variant ends the sidecar. |
-| `inject_message` | Inject a message and trigger a new evaluation — send the sidecar a question/instruction mid-call. |
+| `user_input` | Inject a message and trigger a new evaluation — send the sidecar a question/instruction mid-call. |
 | `tool_chaining_control` | `true` or `"forever"` — whether/how the model may chain tool calls. |
 | `webhook_detail` | Control webhook payload verbosity. |
 
