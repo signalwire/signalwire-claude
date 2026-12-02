@@ -8,9 +8,8 @@ SignalWire sends HTTP POST requests to your server when events occur (call state
 
 1. **Status Callbacks**: Call state changes (queued, ringing, answered, ended)
 2. **Message Webhooks**: Incoming SMS/MMS
-3. **Video Events**: Room joined, member left, recording complete
-4. **Call Events**: SWML fetch, call progress updates
-5. **Low Balance**: Space balance falls below the low-balance threshold
+3. **Call Events**: SWML fetch, call progress updates
+4. **Low Balance**: Space balance falls below the low-balance threshold
 
 ## Call Status Webhooks
 
@@ -329,70 +328,6 @@ def generate_standard_swml(from_number):
             ]
         }
     }
-```
-
-## Video Room Webhooks
-
-### Configuring Video Webhooks
-
-```python
-# Create room with webhooks
-response = requests.post(
-    f"{space_url}/api/video/rooms",
-    auth=HTTPBasicAuth(project_id, api_token),
-    json={
-        "name": "my-meeting",
-        "event_webhooks": {
-            "room.started": "https://example.com/video/room-started",
-            "room.ended": "https://example.com/video/room-ended",
-            "recording.completed": "https://example.com/video/recording-ready"
-        }
-    }
-)
-```
-
-### Video Event Types
-
-- `room.started`: Room session began
-- `room.ended`: All participants left
-- `member.joined`: Participant joined
-- `member.left`: Participant left
-- `recording.started`: Recording began
-- `recording.completed`: Recording ready for download
-
-### Handling Video Webhooks
-
-```python
-@app.route('/video/room-started', methods=['POST'])
-def handle_room_started():
-    data = request.json
-
-    room_id = data.get('room_id')
-    room_name = data.get('room_name')
-    timestamp = data.get('timestamp')
-
-    logging.info(f"Room {room_name} started at {timestamp}")
-
-    # Send notifications, update UI, etc.
-    notify_admins(f"Meeting {room_name} has started")
-
-    return jsonify({"status": "ok"}), 200
-
-@app.route('/video/recording-ready', methods=['POST'])
-def handle_recording_ready():
-    data = request.json
-
-    room_id = data.get('room_id')
-    recording_url = data.get('recording_url')
-    duration = data.get('duration')
-
-    logging.info(f"Recording ready: {recording_url}")
-
-    # Store recording, send to cloud storage, notify users
-    save_recording(room_id, recording_url, duration)
-    notify_participants(room_id, recording_url)
-
-    return jsonify({"status": "ok"}), 200
 ```
 
 ## Low Balance Webhook
@@ -1213,6 +1148,6 @@ This is invaluable for debugging SWAIG function payloads without deploying code.
 - [Fabric & Relay](fabric-relay.md) - Alternative to webhooks using WebSocket
 - [Outbound Calling](outbound-calling.md) - Configure status callbacks
 - [Messaging](messaging.md) - Configure message webhooks and delivery tracking
-- [Video](video.md) - Configure video event webhooks
+- [Video](video.md) - Create a Video Room and join it with a guest token
 - [Voice AI](voice-ai.md) - Post-prompt processing for AI conversations
 - [AI Agent Functions](ai-agent-functions.md) - SWAIG function patterns

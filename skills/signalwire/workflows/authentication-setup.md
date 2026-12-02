@@ -202,41 +202,11 @@ const apiToken = process.env.SIGNALWIRE_API_TOKEN;
 const spaceUrl = process.env.SIGNALWIRE_SPACE_URL;
 ```
 
-## Video Room Tokens
+## Guest Tokens for Video Rooms
 
-Video API uses **room tokens** instead of API tokens for client-side access.
+A room page signs in with a guest token for the room address. On the server, create the Video Room, list its address, and issue the token with `POST /api/fabric/guests/tokens`, passing that address in `allowed_addresses`. Send only the guest token to the browser. The token lasts two hours by default and places calls only. The steps are in [Video](video.md).
 
-**Creating a Room Token (server-side):**
-```python
-import requests
-from requests.auth import HTTPBasicAuth
-
-# Server-side only - never expose API token to browser
-response = requests.post(
-    f"{space_url}/api/video/room_tokens",
-    auth=HTTPBasicAuth(project_id, api_token),
-    json={
-        "room_name": "my-video-room",
-        "user_name": "Alice",
-        "permissions": ["room.self.audio_mute", "room.self.video_mute"]  # Guest token
-    }
-)
-
-room_token = response.json()['token']
-# Send this token to the browser
-```
-
-**Using Room Token (client-side JavaScript):**
-```javascript
-import { Video } from '@signalwire/js';
-
-const roomSession = new Video.RoomSession({
-  token: roomToken,  // Received from your server
-  rootElementId: 'video-container'
-});
-
-await roomSession.join();
-```
+Guide: [Build video calls](https://signalwire.com/docs/platform/video/build-video-calls).
 
 ## Token Scopes
 
@@ -252,7 +222,7 @@ An endpoint that names more than one scope accepts a token with any one of those
 
 ## Security Best Practices
 
-1. **Never expose API tokens in client-side code** - Only Project ID and Room Tokens are safe for browsers
+1. **Never expose API tokens in client-side code** - A room page signs in with a guest token. The API token stays on the server.
 2. **Use environment variables** - Don't hardcode credentials
 3. **Rotate tokens periodically** — [Regenerate API token](https://signalwire.com/docs/apis/rest/project-tokens/regenerate-token) replaces the value and keeps the ID, name, and scopes. Regenerating a legacy `PT` token returns a 42-character `swapi_` token. The previous value stops working immediately. [List API tokens](https://signalwire.com/docs/apis/rest/project-tokens/list-tokens) returns each token's ID and last-auth time, never the value.
 4. **Use minimal scopes** - Only grant permissions your application needs
@@ -553,79 +523,12 @@ def store_sensitive_data():
 
 ## Token Management for Video Rooms
 
-### Secure Token Generation
-
-```python
-import hashlib
-import time
-
-class VideoTokenManager:
-    def __init__(self):
-        self.token_cache = {}
-
-    def generate_token(self, room_name, user_name, is_moderator=False):
-        """Generate video room token with caching"""
-
-        # Check cache
-        cache_key = f"{room_name}:{user_name}:{is_moderator}"
-        cached = self.token_cache.get(cache_key)
-
-        if cached and cached['expires'] > time.time():
-            return cached['token']
-
-        # Generate new token
-        response = requests.post(
-            f"{space_url}/api/video/room_tokens",
-            auth=HTTPBasicAuth(project_id, api_token),
-            json={
-                "room_name": room_name,
-                "user_name": user_name,
-                "mod_permissions": is_moderator,
-                "permissions": [] if is_moderator else [
-                    "room.self.audio_mute",
-                    "room.self.video_mute",
-                    "room.self.audio_unmute",
-                    "room.self.video_unmute"
-                ]
-            }
-        )
-
-        if response.status_code == 200:
-            token = response.json()['token']
-
-            # Cache for 1 hour
-            self.token_cache[cache_key] = {
-                'token': token,
-                'expires': time.time() + 3600
-            }
-
-            return token
-
-        return None
-
-# Usage
-token_manager = VideoTokenManager()
-
-@app.route('/api/join-video', methods=['POST'])
-def join_video():
-    data = request.json
-
-    token = token_manager.generate_token(
-        room_name=data.get('room'),
-        user_name=data.get('name'),
-        is_moderator=data.get('is_moderator', False)
-    )
-
-    if token:
-        return jsonify({"token": token})
-    else:
-        return jsonify({"error": "Token generation failed"}), 500
-```
+Issue a guest token on the server when the page asks to join, and return only that token. It lasts two hours by default. See [Video](video.md).
 
 ## Next Steps
 
 Once authenticated, proceed to:
 - [Outbound Calling](outbound-calling.md) - Make your first call
 - [Inbound Call Handling](inbound-call-handling.md) - Receive calls with SWML
-- [Video](video.md) - Create video rooms with secure token management
+- [Video](video.md) - Create a Video Room and join it with a guest token
 - [Messaging](messaging.md) - Send SMS/MMS with MFA
