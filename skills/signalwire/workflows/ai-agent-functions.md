@@ -955,7 +955,7 @@ gates:
 
 - **A DataSphere document with no extractable text stays `in_progress`.** A scanned PDF with no text layer doesn't move to `failed`.
 
-These behaviors are not on the docs site.
+Some of these behaviors are not on the docs site.
 
 - **`mcp_servers` needs `SWAIG` to be an object.** If `SWAIG` is a bare array of functions, `mcp_servers` is silently ignored and its tools never appear. Check this first when MCP tools are missing.
 
