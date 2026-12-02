@@ -45,13 +45,17 @@ SWSH, the SignalWire shell, is documented in its repository: `https://github.com
 
 ## The SignalWire MCP Server
 
-The plugin bundles the SignalWire MCP server (`https://mcp.signalwire.com/mcp`) as `signalwire`. Claude Code connects it on its own; claude.ai and Cowork offer it as a connector for the user to turn on. When it's connected, use its tools to search and read the docs, pick a product for a goal, start from a verified SWML or cXML scaffold, and map an error to its likely causes. `search` runs over a recent snapshot of the docs, so for an exact parameter name or default, read the page itself with `reference` or as described in [Read the Live Docs](#read-the-live-docs).
+When the SignalWire MCP server (`https://mcp.signalwire.com/mcp`) is connected, use its tools to search and read the docs, pick a product for a goal, start from a verified SWML or cXML scaffold, and map an error to its likely causes. `search` runs over a recent snapshot of the docs, so for an exact parameter name or default, read the page itself with `reference` or as described in [Read the Live Docs](#read-the-live-docs). The plugin bundles the server; in other hosts, the user adds it: https://signalwire.com/docs/platform/mcp-server
 
-The server reads public docs only and can't see or change the user's account, so connecting it takes no API token.
+The server's documentation tools read public docs only and need no token. Its account tools (listing numbers and logs, sending messages, buying numbers, changing routing) appear when the user connects the server with an API token for one project.
+
+- **Connecting.** The user adds that connection themselves, with a token scoped to what they want Claude to do: https://mcp.signalwire.com. Don't ask for the token in the conversation. If the user pastes one, tell them to revoke it and create another.
+- **Which project.** Each connection reaches only its token's project. Before the first change, call `account_overview` and tell the user which Space and project you're about to act on.
+- **Confirming writes.** Write tools return a preview and act only when called again with `confirm: true`. Show the user the preview and get their yes before confirming.
 
 ## With or Without a Terminal
 
-This skill loads in Claude Code, Cowork, and claude.ai chat. What you can do with it depends on whether you can run commands and write files.
+What you can do with the skill depends on whether you can run commands and write files.
 
 - **You can run commands** (Claude Code, Cowork on the user's machine): write the files, run the code, use `swaig-test` and `swsh` yourself, and verify before reporting.
 - **You cannot** (chat): give complete, copy-paste-ready SWML, code, and commands, tell the user where each piece goes (file name, Dashboard page, or terminal), and say what output to expect so they can tell whether it worked. Don't describe a step as done when the user still has to run it.
