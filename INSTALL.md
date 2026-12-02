@@ -87,5 +87,5 @@ Run `claude plugin validate /path/to/signalwire-claude` before either.
 
 ## Getting help
 
-- SignalWire questions: https://signalwire.com/docs and https://signalwire.com/support
+- SignalWire questions: https://signalwire.com/docs and https://support.signalwire.com
 - Plugin issues: https://github.com/signalwire/signalwire-claude/issues
