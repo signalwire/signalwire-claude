@@ -40,13 +40,14 @@ BOILERPLATE = re.compile(r"^> (This page is for|Fetch clean Markdown)\b.*\n?", r
 FENCE = re.compile(r"^\s*(`{3,})")
 # Anchored so a bold code span mentioned mid-sentence is not taken for a property.
 SWML_PROP = re.compile(r"^\s*(?:[-*]\s+)?\*\*`([^`]+)`\*\*\s+`[^`]+`(.*)$", re.M)
-REST_FIELD = re.compile(r"^\s*[-*]\s+`([A-Za-z_][\w\-]*)`\s+\(([^)\n]*)\)?", re.M)
+REST_FIELD = re.compile(r"^\s*[-*]\s+`([A-Za-z_][^`\s]*)`\s+\(([^)\n]*)\)?", re.M)
 VALUE_TRIGGER = re.compile(
     r"\b(allowed|possible|supported|valid)\b[^`]*?\b(values?|names?|codecs?)\b", re.I
 )
 BULLET_VALUE = re.compile(r"^\s*[-*]\s+`([^`]+)`")
-DESCRIBED_VALUE = re.compile(r"^\s*[-*]\s+`([^`]+)`\s+[—–:-]\s", re.M)
-TABLE_ROW = re.compile(r"^\|.*\|\s*$", re.M)
+DESCRIBED_VALUE = re.compile(r"^\s*[-*]\s+`([^`]+)`[ \t]+[—–:-][ \t]", re.M)
+TABLE_ROW = re.compile(r"^\|.*\|\s*$")
+TABLE_SEPARATOR = re.compile(r"^\|[\s:|-]+\|\s*$")
 CODE_CELL = re.compile(r"^`([^`]+)`$")
 BOLD_VARIABLE = re.compile(r"\*\*([a-z][a-z0-9_]*):\*\*", re.M)
 CODE_SPAN = re.compile(r"`([^`]+)`")
@@ -61,6 +62,9 @@ STATES_DEFAULT = re.compile(r"\bdefaults?\b", re.I)
 OWN_NAME = re.compile(r"^\s*(?:[-*]\s+)?`([^`]+)`")
 FRESHNESS = re.compile(r"(verified against live docs: )(\d{4}-\d{2}-\d{2}|never)")
 SINGLE_TOKEN = re.compile(r"^[\w.+\-@:/]+$")
+NUMBER = re.compile(r"-?(\d{1,3}(,\d{3})+|\d+)(\.\d+)?")
+# Ends a token so a number doesn't match inside a longer one (`0` in `0.5` or `10.0`).
+WORD_END = r"(?![\w\-])(?!\.\d)"
 RETRY_DELAY = 2  # seconds before the one retry of a page that failed to load
 # HTTPError and URLError are OSErrors too, as is a timeout.
 TRANSIENT_ERRORS = (OSError, http.client.HTTPException, UnicodeDecodeError)
@@ -118,19 +122,30 @@ def _values(tokens) -> set[str]:
 
 
 def _table_cells(text: str) -> list[str]:
-    """Table cells that are a single code span."""
-    cells = []
-    for row in TABLE_ROW.findall(text):
-        for cell in row.strip().strip("|").split("|"):
-            if m := CODE_CELL.match(cell.strip()):
-                cells.append(m.group(1))
+    """Table cells that are a single code span, except in a column headed Type."""
+    cells, skip, in_table = [], set(), False
+    lines = text.splitlines()
+    for i, line in enumerate(lines):
+        if not TABLE_ROW.match(line):
+            in_table = False
+            continue
+        if TABLE_SEPARATOR.match(line):
+            continue
+        row = [c.strip() for c in line.strip().strip("|").split("|")]
+        if not in_table:
+            in_table = True
+            if i + 1 < len(lines) and TABLE_SEPARATOR.match(lines[i + 1]):  # a header row
+                skip = {j for j, c in enumerate(row) if c.strip("`*").lower() == "type"}
+                continue
+            skip = set()
+        cells += [m.group(1) for j, c in enumerate(row) if j not in skip and (m := CODE_CELL.match(c))]
     return cells
 
 
 def extract_identifiers(md: str) -> dict[str, set[str]]:
     text = _prose(md)
     fields = {_leaf(m.group(1)) for m in SWML_PROP.finditer(text)}
-    fields |= {m.group(1) for m in REST_FIELD.finditer(text)}
+    fields |= {_leaf(m.group(1)) for m in REST_FIELD.finditer(text)}
     fields |= set(BOLD_VARIABLE.findall(text))
 
     values: set[str] = set()
@@ -168,9 +183,11 @@ def _concrete_default(text: str) -> str | None:
     if not words:
         return None
     first = words[0].strip("[]'\"`()")
+    if NUMBER.fullmatch(first):
+        return first
     if not SINGLE_TOKEN.match(first):
         return None
-    if len(words) == 1 or re.fullmatch(r"-?\d+(\.\d+)?", first):
+    if len(words) == 1:
         return first
     if len(words) <= 3 and first[0].islower() and all(SINGLE_TOKEN.match(w) for w in words):
         return " ".join(words)
@@ -179,6 +196,9 @@ def _concrete_default(text: str) -> str | None:
 
 def _path(name: str) -> str:
     return name.replace("[]", "")
+
+
+NEXT_ATTRIBUTE = re.compile(r",\s*(?=[\w ]+:)")
 
 
 def extract_defaults(md: str) -> list[tuple[str, str]]:
@@ -193,7 +213,8 @@ def extract_defaults(md: str) -> list[tuple[str, str]]:
             d = DEFAULT.search(prop.group(2))
         else:
             d = DEFAULT_LINE.match(line.strip()) if current else None
-        value = _concrete_default(d.group(1)) if d else None
+        # A REST field's parentheses can go on after the default: "default: 50, max: 100".
+        value = _concrete_default(NEXT_ATTRIBUTE.split(d.group(1), maxsplit=1)[0]) if d else None
         if value:
             out.append((current, value))
     return out
@@ -201,7 +222,12 @@ def extract_defaults(md: str) -> list[tuple[str, str]]:
 
 def _word(token: str) -> re.Pattern:
     """`token` as a whole word; a number doesn't match inside a longer one (`0` in `0.5` or `10.0`)."""
-    return re.compile(rf"(?<![\w\-])(?<!\d\.){re.escape(token)}(?![\w\-])(?!\.\d)")
+    return re.compile(rf"(?<![\w\-])(?<!\d\.){re.escape(token)}{WORD_END}")
+
+
+def _stated_default(value: str) -> re.Pattern:
+    """`value` given as the default: "default 60", "(default: `60`)", "defaults to 60", "default [60]"."""
+    return re.compile(rf"\bdefaults?(?:\s+(?:to|is))?[\s:=*]*[\[(`'\"]*{re.escape(value)}{WORD_END}", re.I)
 
 
 def _endpoint(token: str) -> re.Pattern:
@@ -263,7 +289,7 @@ def coverage(sources: list[str], condensed: str, names: list[str] | None = None)
     wanted: dict[str, set[str]] = {"fields": set(), "values": set(), "endpoints": set(), "status": set()}
     defaults: set[tuple[str, str]] = set()
     report = Coverage()
-    for name, src in zip(names, sources):
+    for name, src in zip(names, sources, strict=True):
         ids, src_defaults = extract_identifiers(src), extract_defaults(src)
         if not any(ids.values()) and not src_defaults:
             report.unchecked.append(name)
@@ -283,7 +309,7 @@ def coverage(sources: list[str], condensed: str, names: list[str] | None = None)
     lines = [(l, _code(_path(l))) for l in condensed.splitlines()]
     for name, value in sorted(defaults):
         holders = _default_holders(name, lines)
-        if not any(_word(value).search(l) for l in holders):  # no holder: stated only in an example, or not at all
+        if not any(map(_stated_default(value).search, holders)):  # no holder: only in an example, or nowhere
             report.bad_defaults.append((name, value))
     return report
 
@@ -356,6 +382,8 @@ def _check_url(url: str) -> None:
         raise BadURL(f"not an http(s) URL: {url}")
     if parts.query or ".." in parts.path.split("/"):
         raise BadURL(f"URL with a query or '..' segment: {url}")
+    if not url.isascii():
+        raise BadURL(f"URL with non-ASCII characters (percent-encode them): {url}")
 
 
 def _get(url: str) -> str:
@@ -364,7 +392,7 @@ def _get(url: str) -> str:
     with urllib.request.urlopen(req, timeout=30) as r:
         if r.geturl() != url:
             raise Moved(url, r.geturl())
-        md = r.read().decode()
+        md = r.read().decode().replace("\r\n", "\n")
     # The docs site answers a missing page with 200 and a "Page Not Found" body.
     if strip_boilerplate(md).startswith("# Page Not Found\n"):
         raise urllib.error.HTTPError(url, 404, "Page Not Found", {}, None)
@@ -445,6 +473,9 @@ def main(argv: list[str]) -> int:
     if a.cmd in ("fetch", "record", "check"):
         for name in a.urls_file:
             a.urls += read_url_list(Path(name).read_text())
+        if not a.urls:
+            # check would otherwise report every manifest entry as removed
+            p.error(f"{a.cmd}: no URLs given")
 
     if a.cmd == "fetch":
         out, failed = Path(a.out), False

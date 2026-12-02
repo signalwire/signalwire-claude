@@ -52,7 +52,7 @@ Source: https://signalwire.com/docs/swml/reference/calling/connect.md
 
 A file condensed from several pages lists each one, and each endpoint block repeats its own source URL.
 
-Write one line per parameter, with its name in backticks and its type, required or default, and allowed values on that same line. The coverage check only counts a parameter or an allowed value as present when it is inside backticks, and checks a default on the line that starts with the parameter's name. A default that the source gives on its own line (`**Default:** …`) goes on the parameter's line. A default shown only in a fenced example doesn't count.
+Write one line per parameter, with its name in backticks and its type, required or default, and allowed values on that same line. The coverage check only counts a parameter or an allowed value as present when it is inside backticks, and checks a default on the line that starts with the parameter's name, with the value right after the word: `default 60`, `(default: 60)` or `defaults to 60`. A default that the source gives on its own line (`**Default:** …`) goes on the parameter's line. A default shown only in a fenced example doesn't count.
 
 ```
 - `timeout` int, default 60 — seconds to wait for an answer

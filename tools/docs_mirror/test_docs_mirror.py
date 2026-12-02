@@ -765,5 +765,89 @@ def test_record_rejects_a_bad_url_cleanly(tmp_path):
                  "https://signalwire.com/docs/a.md?x=1"])
     assert "a.md?x=1" in str(e.value.code)
 
+
+# Round 4 review
+
+def test_every_entry_of_a_bare_bullet_list_is_a_value():
+    page = "Supported codecs:\n- `PCMU`\n- `PCMA`\n- `OPUS`\n"
+    assert {"PCMU", "PCMA", "OPUS"} <= dm.extract_identifiers(page)["values"]
+    described = "- `A` — first\n- `B` — second\n- `C` — third\n"
+    assert {"A", "B", "C"} <= dm.extract_identifiers(described)["values"]
+    # A bare list with no trigger phrase is not a value list; none of it, not every other entry.
+    assert not {"A", "B", "C"} & dm.extract_identifiers("- `A`\n- `B`\n- `C`\n")["values"]
+
+
+def test_dotted_rest_field_is_a_field():
+    page = "- `device.params.from_number` (string) — Caller.\n"
+    assert "from_number" in dm.extract_identifiers(page)["fields"]
+
+
+def test_non_ascii_url_is_an_error_not_a_crash(monkeypatch):
+    ok = "https://signalwire.com/docs/a.md"
+    _serve(monkeypatch, b"# a\n")
+    result = dm.fetch_hashes(["https://signalwire.com/docs/café.md", ok])
+    assert "https://signalwire.com/docs/café.md" in result["errors"] and ok in result["fresh"]
+
+
+@pytest.mark.parametrize("cmd", [["check", "--manifest", "m.json"], ["fetch", "--out", "c"],
+                                 ["record", "--cache", "c", "--manifest", "m.json"]])
+def test_commands_refuse_an_empty_url_list(cmd, tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)  # the relative paths in cmd must never land in the repo
+    empty = tmp_path / "pages.txt"
+    empty.write_text("# nothing here\n")
+    with pytest.raises(SystemExit) as e:
+        dm.main(cmd + ["--urls-file", str(empty)])
+    assert e.value.code != 0
+
+
+def test_rest_default_followed_by_more_attributes():
+    page = "- `page_size` (integer, optional, default: 50, max: 100) — Page size.\n"
+    assert dm.extract_defaults(page) == [("page_size", "50")]
+
+
+def test_rest_default_keeps_a_grouped_number():
+    assert dm.extract_defaults("- `limit` (integer, default: 1,000)\n") == [("limit", "1,000")]
+
+
+def test_default_value_must_follow_the_word_default():
+    source = "**`a.enabled`** `boolean` — default: true\n"
+    condensed = "- `enabled` boolean, default false; set to true to enable\n"
+    assert ("a.enabled", "true") in dm.coverage([source], condensed).bad_defaults
+    for ok in ["- `enabled` boolean, default true\n", "- `enabled` boolean (default: `true`)\n",
+               "- `enabled` boolean; defaults to true\n", "- `enabled` boolean, default [true]\n"]:
+        assert dm.coverage([source], ok).ok, ok
+
+
+def test_type_cells_in_a_parameter_table_are_not_values():
+    page = "| Name | Type | Default |\n|---|---|---|\n| `name` | `string` | |\n| `size` | `integer` | |\n| `mode` | `string` | `fast` |\n"
+    values = dm.extract_identifiers(page)["values"]
+    assert not {"string", "integer"} & values
+    assert "fast" in values
+    # Only the column headed Type is skipped; a type-like word elsewhere is still a value.
+    assert "null" in dm.extract_identifiers("| Value | Meaning |\n|---|---|\n| `null` | unset |\n")["values"]
+
+
+def test_crlf_page_is_normalised(monkeypatch):
+    _serve(monkeypatch, b"# Page Not Found\r\n\r\nThis page does not exist.\r\n")
+    with pytest.raises(dm.urllib.error.HTTPError):
+        dm._get("https://signalwire.com/docs/x.md")
+    _serve(monkeypatch, b"# a\r\nline\r\n")
+    assert dm._get("https://signalwire.com/docs/a.md") == "# a\nline\n"
+
+
+def test_coverage_refuses_mismatched_names():
+    with pytest.raises(ValueError):
+        dm.coverage([SWML_PAGE, REST_PAGE], "", names=["one.md"])
+
+
+def test_numeric_bullets_with_a_note_are_not_fields():
+    page = "- `1.0` (normal)\n- `200` (OK)\n"
+    assert not {"0", "1.0", "200"} & dm.extract_identifiers(page)["fields"]
+
+
+def test_bold_default_moved_onto_the_parameter_line_counts():
+    source = "**`a.timeout`** `integer` — default: 60\n"
+    assert dm.coverage([source], "- `timeout` integer, **Default:** `60`\n").ok
+
 if __name__ == "__main__":
     sys.exit(pytest.main([__file__, "-q"]))
