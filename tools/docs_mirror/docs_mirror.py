@@ -31,7 +31,7 @@ import time
 import urllib.error
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from functools import cached_property
 from datetime import date
 from pathlib import Path
@@ -91,14 +91,15 @@ class Token:
 @dataclass(frozen=True)
 class Line:
     """One line of a page's prose: a heading, a paragraph split at its line breaks, or a table
-    row. Fenced and indented code and rules produce no lines; HTML tags are dropped and what
-    they wrap is read."""
+    row. Fenced code and rules produce no lines; indented blocks are read as prose, and HTML
+    tags are dropped and what they wrap is read."""
     tokens: tuple[Token, ...]
     kind: str = "text"  # "heading", "text", or "row"
     level: int = 0  # heading level
+    item_start: bool = False  # the first line of a list item
     item_first: bool = False  # the first line of a bullet list item
     parents: tuple[str, ...] = ()  # names of the enclosing list items
-    followed_by: tuple[str, ...] = ()  # names of the items of a list right after this line
+    followed_by: tuple[str, ...] = ()  # names of the list items right after this line
     cells: tuple[tuple[Token, ...], ...] = ()  # a table row's cells
     header: tuple[str, ...] = ()  # a table row's column headers, lowercased
 
@@ -188,7 +189,19 @@ def _fence_closed(fence: SyntaxTreeNode) -> bool:
     """CommonMark runs a fence nothing closes to the end of the page, so a truncated page or a
     typo would hide everything after it. Such a fence is read as prose instead. A closed fence
     spans its content plus the opening and closing lines; an unclosed one, no closing line."""
-    return fence.map[1] - fence.map[0] == len(fence.content.splitlines()) + 2
+    content = fence.content
+    lines = content.count("\n") + (bool(content) and not content.endswith("\n"))  # a last line with no newline
+    return fence.map[1] - fence.map[0] == lines + 2
+
+
+def _owner(node: SyntaxTreeNode, i: int) -> str | None:
+    """The name a list's items sit under when the block before the list is a one-line
+    paragraph that names something: `connect` object, then its properties."""
+    if i == 0 or node.children[i - 1].type != "paragraph" or (node.type == "list_item" and i == 1):
+        return None  # nothing before it, or the paragraph is the list item's own first line
+    lines = _split(node.children[i - 1].children[0])
+    lead = Line(lines[0]).lead if len(lines) == 1 else None
+    return lead.content if lead else None
 
 
 def _walk(node: SyntaxTreeNode, parents: tuple[str, ...], item: str | None = None, bullet: bool = False):
@@ -205,17 +218,15 @@ def _walk(node: SyntaxTreeNode, parents: tuple[str, ...], item: str | None = Non
             for tokens in _split(child.children[0]):
                 yield Line(tokens, kind="heading", level=int(child.tag[1]))
         elif child.type == "paragraph":
-            after = node.children[i + 1] if i + 1 < len(node.children) else None
-            followed = tuple(n for it in after.children if (n := _item_name(it))) \
-                if after is not None and after.type in ("bullet_list", "ordered_list") else ()
             lines = _split(child.children[0])
             for j, tokens in enumerate(lines):
                 first = node.type == "list_item" and i == 0 and j == 0
-                yield Line(tokens, item_first=first and bullet, parents=parents if first else inner,
-                           followed_by=followed if j == len(lines) - 1 else ())
+                yield Line(tokens, item_start=first, item_first=first and bullet, parents=parents if first else inner)
         elif child.type in ("bullet_list", "ordered_list"):
+            owner = _owner(node, i)
             for list_item in child.children:
-                yield from _walk(list_item, inner, _item_name(list_item), child.type == "bullet_list")
+                yield from _walk(list_item, (*inner, owner) if owner else inner,
+                                 _item_name(list_item), child.type == "bullet_list")
         elif child.type == "blockquote":
             yield from _walk(child, inner)
         elif child.type == "table":
@@ -224,7 +235,11 @@ def _walk(node: SyntaxTreeNode, parents: tuple[str, ...], item: str | None = Non
             yield from _lines(child.content, inner)
         elif child.type == "html_block":  # <Note>, <div>, ...: read what the tags wrap
             yield from _lines(HTML_TAG.sub("", child.content), inner)
-        # a closed fence, code_block, hr: nothing to read
+        elif child.type == "code_block":
+            # Four-space indentation, as inside MDX components such as <Tabs>, not code:
+            # the docs fence their examples.
+            yield from _lines(child.content, inner)
+        # a closed fence, hr: nothing to read
 
 
 def _table(table: SyntaxTreeNode):
@@ -242,7 +257,21 @@ def _table(table: SyntaxTreeNode):
 
 
 def _lines(md: str, parents: tuple[str, ...] = ()) -> list[Line]:
-    return list(_walk(SyntaxTreeNode(MARKDOWN.parse(md)), parents))
+    lines = list(_walk(SyntaxTreeNode(MARKDOWN.parse(md)), parents))
+    for i, line in enumerate(lines):  # "Valid values:" then the list items that come next
+        if not line.text.rstrip().endswith(":"):
+            continue
+        names, level = [], None
+        for following in lines[i + 1:]:
+            if names and following.parents[:len(level) + 1] == (*level, names[-1]):
+                continue  # more of the item just named: a second line, paragraph or sub-list
+            if not (following.item_start and following.lead) or (level is not None and following.parents != level):
+                break  # not a list item, or an item of another list level
+            level = following.parents
+            names.append(following.lead.content)
+        if names:
+            lines[i] = replace(line, followed_by=tuple(names))
+    return lines
 
 
 def page_lines(md: str) -> list[Line]:
@@ -283,7 +312,7 @@ def _property(line: Line) -> tuple[str, str] | None:
     if lead.bold and len(solid) > 1 and solid[1].kind == "code" and not solid[1].bold:
         return lead.content, line.after(2)
     rest = line.rest(1)
-    if not (line.item_first and not lead.bold and re.match(r"[A-Za-z_]", lead.content)
+    if not (line.item_first and not lead.bold and re.fullmatch(r"[A-Za-z_]\S*", lead.content)
             and rest and rest[0].kind == "text" and rest[0].content.lstrip().startswith("(")):
         return None
     details = []  # the tokens up to the closing parenthesis
@@ -319,7 +348,7 @@ def extract_identifiers(md: str | list[Line]) -> dict[str, set[str]]:
         if line.kind == "row":  # a cell that is one code span, outside the Type column
             for j, cell in enumerate(map(Line, line.cells)):
                 column = line.header[j] if j < len(line.header) else ""
-                if column != "type" and cell.lead and len(cell.solid) == 1:
+                if column != "type" and cell.lead and not cell.lead.bold and len(cell.solid) == 1:
                     values |= _values([cell.lead.content])
         if prop := _property(line):
             fields.add(_leaf(prop[0]))

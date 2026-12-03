@@ -975,5 +975,60 @@ def test_endpoint_in_a_condensed_fenced_block_counts():
     source = "POST https://example.signalwire.com/api/a\n"
     assert dm.coverage([source], "```\nPOST /api/a\n```\n").missing["endpoints"] == set()
 
+
+# Regression review of the parser rewrite
+
+def test_indented_block_inside_mdx_components_is_read():
+    page = '<Tabs>\n  <TabItem value="a">\n\n    **`x`** `int` — default: 5\n\n  </TabItem>\n</Tabs>\n'
+    assert "x" in dm.extract_identifiers(page)["fields"]
+    assert dm.extract_defaults(page) == [("x", "5")]
+    source = "**`timeout`** `int` — default: 60\n"
+    assert dm.coverage([source], "Parameters:\n\n    - `timeout` int, default 60\n").ok
+
+
+@pytest.mark.parametrize("gap", ["", "\n"])
+def test_value_bullets_after_a_trigger_ending_a_list_item(gap):
+    page = f"- `role` (enum, required) — Valid values:\n{gap}- `user`\n- `assistant`\n"
+    assert {"user", "assistant"} <= dm.extract_identifiers(page)["values"]
+
+
+def test_bare_code_line_is_the_parent_of_the_list_under_it():
+    source = "**`connect.timeout`** `int` — default: 60\n\n**`parallel.timeout`** `int` — default: 30\n"
+    swapped = "`connect` object\n  - `timeout` int, default 30\n\n`parallel[]` list\n  - `timeout` int, default 60\n"
+    right = "`connect` object\n  - `timeout` int, default 60\n\n`parallel[]` list\n  - `timeout` int, default 30\n"
+    assert len(dm.coverage([source], swapped).bad_defaults) == 2
+    assert dm.coverage([source], right).ok, dm.coverage([source], right).render()
+
+
+def test_rest_field_name_has_no_spaces():
+    page = "- `GET /api/relay/rest/queues` (List queues)\n"
+    assert dm.extract_identifiers(page)["fields"] == set()
+
+
+def test_closed_fence_with_a_form_feed_stays_code():
+    page = "```\nfoo\x0cbar\n**`fake`** `int`\n```\n"
+    assert "fake" not in dm.extract_identifiers(page)["fields"]
+
+
+def test_bold_code_table_cell_is_not_a_value():
+    page = "| Header | Type | Default |\n|---|---|---|\n| **`X-Request-Id`** | `string` | `none` |\n"
+    values = dm.extract_identifiers(page)["values"]
+    assert "X-Request-Id" not in values and "none" in values
+
+
+@pytest.mark.parametrize("page", [
+    "Valid values:\n\n- `a`\n  The a role.\n- `b`\n",
+    "Valid values:\n\n- `a`\n\n  More about a.\n\n- `b`\n",
+    "Valid values:\n\n1. `a`\n2. `b`\n",
+])
+def test_value_list_items_that_run_long_or_are_numbered(page):
+    assert {"a", "b"} <= dm.extract_identifiers(page)["values"]
+
+
+def test_value_run_stops_at_an_outer_list_item():
+    page = "- `mode` (string) — Valid values:\n  - `a`\n  - `b`\n- `other` (string) — Other.\n"
+    lines = dm.page_lines(page)
+    assert lines[0].followed_by == ("a", "b")
+
 if __name__ == "__main__":
     sys.exit(pytest.main([__file__, "-q"]))
