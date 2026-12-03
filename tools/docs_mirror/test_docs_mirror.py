@@ -1051,13 +1051,34 @@ def test_owner_line_before_an_indented_block():
     assert lines[-1].path == "connect.timeout"
 
 
+# Regression review 3: nested blocks see their neighbours
+
+@pytest.mark.parametrize("page", ["Intro.\n\n![](x.png)\n\n- `a`\n", "[](https://x)\n", "[![](i.png)](https://x)\n"])
+def test_paragraph_with_no_text_does_not_crash(page):
+    dm.extract_identifiers(page)
+
+
 @pytest.mark.parametrize("page", [
     "Valid values:\n\n    - `a`\n    - `b`\n",
     "<Note>\nValid values:\n</Note>\n\n- `a`\n- `b`\n",
     "Valid values:\n<!-- x -->\n\n- `a`\n- `b`\n",
+    "> Valid values:\n\n- `a`\n- `b`\n",
+    "Valid values:\n\n<Note>\n- `a`\n- `b`\n</Note>\n",
+    'Valid values:\n\n<Tabs>\n    <TabItem value="x">\n    - `a`\n    - `b`\n</Tabs>\n',
+    "Valid values:\n```\n- `a`\n- `b`\n",
 ])
-def test_value_list_across_an_indented_or_html_block(page):
+def test_value_list_through_any_wrapper(page):
     assert {"a", "b"} <= dm.extract_identifiers(page)["values"]
+
+
+def test_list_item_opening_with_an_html_tag_keeps_the_list_owner():
+    lines = dm.page_lines("- <Tip>\n\n  `connect` object\n\n  - `timeout` integer\n")
+    assert [l.path for l in lines if l.path and l.path.endswith("timeout")] == ["connect.timeout"]
+
+
+@pytest.mark.parametrize("opener", ["<!-- unclosed", "<!DOCTYPE html>", "<?xml version='1.0'?>", "<![CDATA[x]]>"])
+def test_html_the_stripper_cannot_shrink_does_not_loop(opener):
+    assert "a" in dm.extract_identifiers(f"{opener}\n\nValid values:\n\n- `a`\n")["values"]
 
 
 if __name__ == "__main__":
