@@ -421,8 +421,8 @@ def _concrete_default(text: str) -> str | None:
         text = re.sub(r"^([\"'])([^\"']*)\1$", r"\2", span.group(1).strip())
         if text and len(text.split()) == 1:
             return _list_default(text) or _json_object(text) or text
-    if text.startswith("[") and (listed := _list_default(text)):  # its commas don't end it
-        return listed
+    if _bracketed(text):  # a list, or prose in brackets: never cut to its first word
+        return _list_default(text)
     if container := _json_object(text):  # {"a": 1}
         return container
     text = VALUE_END.split(text, maxsplit=1)[0]  # the value ends where a clause starts: "none, unless set"
@@ -479,6 +479,15 @@ def _word(token: str) -> re.Pattern:
 
 
 DEFAULT_PHRASE = re.compile(r"\bdefaults?(?:\s+(?:to|is))?[\s:=*]*", re.I)
+# Values compared without case.
+CASELESS = {"true", "false", "null", "none"}
+# After a stated default: not more of a compound value (PCMU/PCMA, en:US). A colon followed
+# by a space, or a closing backtick, ends the value: "`PCMU`: first offered".
+VALUE_ENDS_HERE = WORD_END + r"(?![/=+@%|])(?!:\S)"
+# A comma and one more word after a stated default: another item (PCMU, PCMA) when the word
+# has the default's shape, a note (PCMU, optional / 30, seconds) when it doesn't.
+NEXT_ITEM = re.compile(r"[`'\"]?\s*,\s*[`'\"]?([^\s,;)`'\"]+)[`'\"]?\s*(?:,|;|\)|\s[—–-]\s|$)")
+NOTE_WORDS = {"optional", "required", "recommended", "deprecated", "nullable", "unset"}
 # Where a description starts after a value on a condensed line: " — ", "; ", " (".
 DESCRIPTION_START = re.compile(r"\s[—–-]\s|;|\s\(")
 
@@ -520,11 +529,16 @@ def _unquote(token: str) -> str:
 
 
 def _norm(item: str) -> str:
-    """A list item as compared: unquoted, lowercased, a nested list item by item."""
+    """A list item as compared: unquoted, a nested list item by item. Case matters, except in
+    true, false and null."""
     item = _unquote(item)
-    if (inner := _bracketed(item)) == item and item:
-        return "[" + ",".join(_norm(p) for p in _top_level(item[1:-1]) if _unquote(p)) + "]"
-    return _unquote(item.rstrip(".;")).lower()
+    if _bracketed(item) == item and item:
+        return "[" + ",".join(_norm(p) for p in _top_level(item[1:-1]) if p.strip()) + "]"
+    item = _unquote(item.rstrip(".;"))
+    if not item:
+        return '""'  # an empty string is an item: [[""]] isn't [[]]
+    lowered = item.lower()
+    return lowered if lowered in CASELESS else item
 
 
 def _items(text: str) -> list[str]:
@@ -533,24 +547,24 @@ def _items(text: str) -> list[str]:
     inner = text.strip().strip("`")
     if listed := _bracketed(inner):
         inner = listed[1:-1]
-    return [_norm(p) for p in _top_level(inner) if _unquote(p)]
+    return [_norm(p) for p in _top_level(inner) if p.strip()]  # [""] has one item, [ ] none
 
 
 def _list_default(text: str) -> str | None:
-    """The list a source default starts with, when it is one: JSON, or items of one word
-    each (['ended'], [PCMU, PCMA]). An empty list is "[]"; [""] and bracketed prose such as
-    [see below] are not lists to check."""
+    """The list a source default starts with: ['ended'], [PCMU, PCMA], [US English, UK
+    English]. An empty list is "[]". A list of empty strings, [""], and prose in brackets, a
+    single unquoted item of several words such as [see below], are not lists to check."""
     listed = _bracketed(text)
     if not listed:
         return None
-    parts = [u for p in _top_level(listed[1:-1]) if (u := _unquote(p))]
+    parts = [p.strip() for p in _top_level(listed[1:-1]) if p.strip()]
     if not parts:
-        return "[]" if not listed[1:-1].strip() else None
-    try:
-        json.loads(listed)
-        return listed
-    except ValueError:
-        return listed if all(len(p.split()) == 1 for p in parts) else None
+        return "[]"  # nothing between the brackets: an empty list, to check
+    if not any(_unquote(p) for p in parts):
+        return None  # only empty strings, [""]: nothing a condensed line can state
+    if len(parts) == 1 and parts[0] == _unquote(parts[0]) and len(parts[0].split()) > 1:
+        return None  # one unquoted item of several words: prose in brackets
+    return listed
 
 
 def _stated_items(line: str) -> list[list[str]]:
@@ -584,14 +598,35 @@ def _stated_items(line: str) -> list[list[str]]:
 def _default_matcher(value: str):
     """A test for whether a condensed line gives `value` as the default: "default 60",
     "(default: `60`)", "defaults to 60". A list default must give the same items in order,
-    however they're quoted, bracketed or capitalised; an empty list must be written `[]`.
-    Spacing inside other values may differ, but the words of a phrase stay separate words."""
+    however they're quoted or bracketed; an empty list must be written `[]`. Case matters,
+    except in true, false and null. Spacing inside other values may differ, but the words of a
+    phrase stay separate words, and the value must end there: `PCMU/PCMA` or `PCMU, PCMA`
+    doesn't state PCMU."""
     if value.lstrip().startswith("["):
         items = _items(value)
         return lambda line: items in _stated_items(line)
     is_object = value.startswith("{")  # only a JSON object default starts with "{"
     literal = (r"\s*" if is_object else r"\s+").join(map(re.escape, value.split()))
-    return re.compile(rf"{DEFAULT_PHRASE.pattern}[\[(`'\"]*{literal}{WORD_END}", re.I).search
+    if value.lower() in CASELESS:
+        literal = rf"(?i:{literal})"
+    pattern = re.compile(rf"(?i:{DEFAULT_PHRASE.pattern})[\[(`'\"]*{literal}{VALUE_ENDS_HERE}")
+
+    def states(line: str) -> bool:
+        for m in pattern.finditer(line):
+            following = NEXT_ITEM.match(line, m.end())
+            word = following.group(1) if following else ""
+            if not word or word.lower() in NOTE_WORDS or _shape(word) != _shape(value):
+                return True
+        return False
+    return states
+
+
+def _shape(token: str) -> str:
+    """What kind of token a value is, to tell another list item from a note: 30 and 60 are
+    numbers, PCMU and PCMA capitals, ended and answered lowercase."""
+    if NUMBER.fullmatch(token):
+        return "number"
+    return "upper" if token.isupper() else "lower" if token.islower() else "mixed"
 
 
 def _endpoint(token: str) -> re.Pattern:

@@ -1229,9 +1229,9 @@ def test_multi_word_list_items_without_brackets():
     assert dm.coverage([source], "- `names` list, default swml app, other\n").ok
 
 
-@pytest.mark.parametrize("stated", ["default (PCMU, PCMA)", "default pcmu, pcma"])
-def test_list_in_parentheses_or_other_case(stated):
-    assert dm.coverage([CODECS], f"- `codecs` array, {stated}\n").ok
+def test_list_in_parentheses():
+    assert dm.coverage([CODECS], "- `codecs` array, default (PCMU, PCMA)\n").ok
+    assert dm.coverage([CODECS], "- `codecs` array, default pcmu, pcma\n").bad_defaults  # case matters
 
 
 def test_quoted_item_with_a_comma():
@@ -1257,6 +1257,77 @@ def test_nested_lists_compare_by_items(stated):
     assert dm.coverage([source], f"- `x` array, {stated}\n").ok
     source = '- `x` (array, optional, default: [["a"],["b"]])\n'
     assert dm.coverage([source], "- `x` array, default [[a],[b]]\n").ok
+
+
+# Review of e6c97ce (real-page false passes)
+
+def test_list_of_one_empty_string_is_not_an_empty_list():
+    source = "- `ip_auth` (list of string, optional, default: [])\n"
+    assert dm.coverage([source], '- `ip_auth` list, default [""]\n').bad_defaults
+    assert dm.coverage([source], "- `ip_auth` list, default `[]`\n").ok
+
+
+def test_list_defaults_are_case_sensitive():
+    source = '- `pos_to_expand` (list of string, optional, default: ["NOUN","VERB","ADJ","ADV"])\n'
+    assert dm.coverage([source], "- `pos_to_expand` list, default noun, verb, adj, adv\n").bad_defaults
+    assert dm.coverage([source], "- `pos_to_expand` list, default NOUN, VERB, ADJ, ADV\n").ok
+
+
+def test_scalar_defaults_are_case_sensitive_except_literals():
+    source = "**`connect.codec`** `string` — default: PCMU\n\n**`connect.ring`** `boolean` — default: true\n"
+    assert dm.coverage([source], "- `codec` string, default pcmu\n- `ring` bool, default `True`\n").bad_defaults == [("connect.codec", "PCMU")]
+
+
+@pytest.mark.parametrize("stated", ["default PCMU/PCMA", "default PCMU, PCMA", "default PCMU:x", "default PCMU|PCMA"])
+def test_compound_value_starting_with_the_default_fails(stated):
+    source = "**`connect.codec`** `string` — default: PCMU\n"
+    assert dm.coverage([source], f"- `codec` string, {stated}\n").bad_defaults
+
+
+@pytest.mark.parametrize("stated", ["default PCMU, the codec offered first", "default PCMU — codec offered", "default PCMU."])
+def test_default_followed_by_prose_passes(stated):
+    source = "**`connect.codec`** `string` — default: PCMU\n"
+    assert dm.coverage([source], f"- `codec` string, {stated}\n").ok
+
+
+@pytest.mark.parametrize("default, wrong, right", [
+    ("['a, b']", "default a", "default ['a, b']"),
+    ("[a, b c]", "default a", "default [a, b c]"),
+    ("[US English, UK English]", "default US English", "default [US English, UK English]"),
+])
+def test_bracketed_default_is_never_cut_to_its_first_word(default, wrong, right):
+    source = f"**`x`** `string` — default: {default}\n"
+    assert dm.coverage([source], f"- `x` string, {wrong}\n").bad_defaults
+    assert dm.coverage([source], f"- `x` string, {right}\n").ok
+
+
+@pytest.mark.parametrize("stated", ["default PCMU, optional", "(default: PCMU, optional)", "default `PCMU`: first offered",
+                                    "default PCMU, required", "default PCMU, deprecated"])
+def test_default_followed_by_a_one_word_note_passes(stated):
+    source = "**`connect.codec`** `string` — default: PCMU\n"
+    assert dm.coverage([source], f"- `codec` string, {stated}\n").ok, stated
+
+
+@pytest.mark.parametrize("stated", ["default 30, seconds", "(default: 30, seconds)"])
+def test_number_followed_by_a_unit_passes(stated):
+    assert dm.coverage(["**`x`** `int` — default: 30\n"], f"- `x` int, {stated}\n").ok
+
+
+@pytest.mark.parametrize("stated", ["default ended, answered", "default 30, 60"])
+def test_default_followed_by_a_value_like_word_fails(stated):
+    source = "**`x`** `string` — default: ended\n\n**`y`** `int` — default: 30\n"
+    condensed = f"- `x` string, {stated if 'ended' in stated else 'default ended'}\n- `y` int, {stated if '30' in stated else 'default 30'}\n"
+    assert dm.coverage([source], condensed).bad_defaults
+
+
+def test_nested_empty_string_is_not_an_empty_list():
+    source = "- `x` (array, optional, default: `[[]]`)\n"
+    assert dm.coverage([source], '- `x` array, default [[""]]\n').bad_defaults
+    assert dm.coverage([source], "- `x` array, default [[]]\n").ok
+
+
+def test_none_matches_without_case():
+    assert dm.coverage(["**`x`** `string` — default: None\n"], "- `x` string, default none\n").ok
 
 
 if __name__ == "__main__":
