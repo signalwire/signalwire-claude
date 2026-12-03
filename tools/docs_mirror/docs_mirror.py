@@ -483,10 +483,14 @@ DEFAULT_PHRASE = re.compile(r"\bdefaults?(?:\s+(?:to|is))?[\s:=*]*", re.I)
 CASELESS = {"true", "false", "null", "none"}
 # Words after a stated default that annotate it rather than add to it: "PCMU, optional".
 NOTE_WORDS = {"optional", "required", "recommended", "deprecated", "nullable", "unset", "read-only"}
-# The next word after a stated default, past a comma or space and any opening quote.
-# What follows a word that stands alone as a list item: a comma, ";", ")", a description, or the end.
-ITEM_END = re.compile(r"[`'\"\]]*\s*(?:,|;|\)|\(|\s[—–-]\s|$)")
-NEXT_WORD = re.compile(r"\s*,?\s*[`'\"\[]*([^\s,;:()\]`'\"]+)")
+# Words that join a default to a second value: "PCMU and PCMA", "60 to 120".
+JOINERS = {"and", "or", "to", "then", "through", "plus"}
+# What follows a word that stands alone as a list item: a comma, ";", a parenthesis, a
+# description, a joining word, or the end.
+ITEM_END = re.compile(rf"[`'\"\]]*\s*(?:,|;|\)|\(|\s[—–-]\s|\s(?:{'|'.join(sorted(JOINERS))})\b|$)")
+# The next word after a stated default: past a comma (group 1), and past spaces, dashes,
+# ellipses and opening quotes, so 60–120 and PCMU ... PCMA reach the second value.
+NEXT_WORD = re.compile(r"(\s*,)?[\s—–….\-]*[`'\"\[]*([^\s,;:()\]`'\"—–…]+)")
 # Where a description starts after a value on a condensed line: " — ", "; ", " (".
 DESCRIPTION_START = re.compile(r"\s[—–-]\s|;|\s\(")
 
@@ -576,27 +580,48 @@ def _ends_cleanly(after: str, known: set[str], shape: str) -> bool:
 
     The next character must be a space, a closing quote, backtick, bracket or parenthesis,
     or , ; . : followed by a space or the end of the line, so PCMU.wideband, PCMU#2 and
-    *.example don't state PCMU or *; a dash, ellipsis, ? or ! may follow directly. A word
-    after a comma or space is another item, and the default doesn't end there, when it's one
-    of the page's values (PCMU, PCMA or PCMU G722), a number after a number (50, 100), or a
-    word shaped like the default standing alone as an item (PCMU, PCMA where the page lists no
-    values). Prose and notes such as "optional" may follow. `shape` is the default's _shape."""
+    *.example don't state PCMU or *; a dash, ellipsis, ? or ! may follow directly. Then the
+    default must not run on into a second value (see _second_value). Prose, notes such as
+    "optional", and parentheticals such as "14400 (4 hours)" may follow. `shape` is the
+    default's _shape, or "" when a second value can't be told by shape (true, false…)."""
     def separator(text: str) -> bool:
         return (not text or text[0].isspace() or text[0] in "—–…?!"
                 or (text[0] in ",;.:" and (len(text) == 1 or text[1].isspace())))
     rest = after.lstrip("`'\")]")
     if not separator(rest):
         return False
-    if rest[:1] in (";", ".", ":") or rest.lstrip().startswith("("):
-        return True  # a new clause or sentence, or a note in parentheses: "14400 (4 hours)"
+    if rest[:1] in (";", ":") or rest[:2] == ". " or rest == "." or rest.lstrip().startswith("(") \
+            or DESCRIPTION_START.match(rest):
+        return True  # a new clause or sentence, a note in parentheses, or a description: "30 — 0 disables"
+    return not _second_value(rest, known, shape)
+
+
+def _second_value(rest: str, known: set[str], shape: str) -> bool:
+    """Whether the text after a stated default gives another value. The next word is one when
+    it's a number after a number (50, 100; 60–120); a value the page lists, after a comma or
+    joining word or standing alone (PCMU, PCMA; both or inbound; PCMU ... PCMA); or, where
+    the page lists none, a word shaped like the default after a comma or joining word and
+    standing alone (ended, answered; PCMU and PCMA; en-US, en-GB), or another of true, false,
+    null and none after one of them (false, true). A lone note after a space ("false only")
+    or a listed word inside prose ("0 both ways") isn't."""
     following = NEXT_WORD.match(rest)
-    word = following.group(1).rstrip(".") if following else ""
-    if not word or word.lower() in NOTE_WORDS:
-        return True
-    if word.lower() in known or (shape == "number" and NUMBER.fullmatch(word)):
+    joined = bool(following) and following.group(2).lower() in JOINERS
+    if joined:  # "PCMU and PCMA", "60 to 120": the word after the joining word
+        following = NEXT_WORD.match(rest, following.end())
+    if not following:
         return False
-    stands_alone = ITEM_END.match(rest, following.end())  # PCMU, PCMA / PCMU, PCMA (in order)
-    return not (stands_alone and _shape(word) == shape)
+    word = following.group(2).rstrip(".")
+    if not word or word.lower() in NOTE_WORDS:
+        return False
+    linked = joined or bool(following.group(1))
+    alone = bool(ITEM_END.match(rest, following.end()))
+    if shape == "number" and NUMBER.fullmatch(word):
+        return True
+    if word.lower() in known and (linked or alone):
+        return True
+    if not shape:  # true, false, null, none: only another of them is a second value
+        return linked and word.lower() in CASELESS
+    return linked and alone and _shape(word) == shape
 
 
 def _stated_items(line: str) -> list[tuple[list[str], str]]:
@@ -639,7 +664,7 @@ def _default_matcher(value: str, known: set[str]):
     default does (see _ends_cleanly); `known` holds the page's values, lowercased."""
     if value.lstrip().startswith("["):
         items = _items(value)
-        shape = _shape(items[-1]) if items else ""
+        shape = _shape(items[-1]) if items and items[-1] not in CASELESS else ""
         return lambda line: any(got == items and _ends_cleanly(after, known, shape)
                                 for got, after in _stated_items(line))
     is_object = value.startswith("{")  # only a JSON object default starts with "{"
@@ -647,7 +672,7 @@ def _default_matcher(value: str, known: set[str]):
     if value.lower() in CASELESS:
         literal = rf"(?i:{literal})"
     pattern = re.compile(rf"(?i:{DEFAULT_PHRASE.pattern})[\[(`'\"]*{literal}")
-    shape = _shape(value)
+    shape = "" if value.lower() in CASELESS else _shape(value)
     return lambda line: any(_ends_cleanly(line[m.end():], known, shape) for m in pattern.finditer(line))
 
 

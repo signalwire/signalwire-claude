@@ -1280,7 +1280,7 @@ def test_scalar_defaults_are_case_sensitive_except_literals():
 
 @pytest.mark.parametrize("stated", ["default PCMU/PCMA", "default PCMU, PCMA", "default PCMU:x", "default PCMU|PCMA"])
 def test_compound_value_starting_with_the_default_fails(stated):
-    source = "**`connect.codec`** `string` — default: PCMU\n\nSupported values: `PCMU`, `PCMA`.\n"
+    source = "**`connect.codec`** `string` — default: PCMU\n"
     assert dm.coverage([source], f"- `codec` string, {stated}\n").bad_defaults
 
 
@@ -1315,7 +1315,7 @@ def test_number_followed_by_a_unit_passes(stated):
 
 @pytest.mark.parametrize("stated", ["default ended, answered", "default 30, 60"])
 def test_default_followed_by_a_value_like_word_fails(stated):
-    source = "**`x`** `string` — default: ended\n\nPossible values: `ended`, `answered`.\n\n**`y`** `int` — default: 30\n"
+    source = "**`x`** `string` — default: ended\n\n**`y`** `int` — default: 30\n"
     condensed = f"- `x` string, {stated if 'ended' in stated else 'default ended'}\n- `y` int, {stated if '30' in stated else 'default 30'}\n"
     assert dm.coverage([source], condensed).bad_defaults
 
@@ -1392,6 +1392,58 @@ def test_default_followed_by_unspaced_punctuation_passes(stated):
 
 def test_list_default_followed_by_an_unspaced_dash_passes():
     assert not dm.coverage([CODECS], '- `codecs` array, defaults to `["PCMU","PCMA"]`—in order\n').bad_defaults
+
+
+# Review of 6840c8e: a second value reached through a joining word or range
+
+JOIN_PAGE = ("**`connect.codec`** `string` — default: PCMU\n\nSupported values: `PCMU`, `PCMA`.\n\n"
+             "**`connect.timeout`** `integer` — default: 60\n\n"
+             "**`connect.turn`** `string` — default: both\n\nPossible values: `both`, `inbound`.\n")
+
+
+@pytest.mark.parametrize("name, stated", [
+    ("connect.codec", "default PCMU and PCMA"), ("connect.codec", "default `PCMU` and `PCMA`"),
+    ("connect.codec", "default PCMU ... PCMA"), ("connect.turn", "default both or inbound"),
+    ("connect.timeout", "default 60 or 120"), ("connect.timeout", "default 60 to 120"),
+    ("connect.timeout", "default 60–120"), ("connect.timeout", "default 60—120"), ("connect.timeout", "default 60…120"),
+])
+def test_second_value_after_a_joining_word_or_range_fails(name, stated):
+    leaf = name.split(".")[-1]
+    lines = {"codec": "default PCMU", "timeout": "default 60", "turn": "default both"}
+    lines[leaf] = stated
+    condensed = "".join(f"- `{k}` x, {v}\n" for k, v in lines.items())
+    assert [n for n, _ in dm.coverage([JOIN_PAGE], condensed).bad_defaults] == [name]
+
+
+@pytest.mark.parametrize("stated", ["default false only", "default true always", "default false—read-only"])
+def test_bool_default_followed_by_a_one_word_note_passes(stated):
+    assert not dm.coverage(["**`x`** `boolean` — default: false\n\n**`y`** `boolean` — default: true\n"],
+                           f"- `x` bool, {stated.replace('true', 'false')}\n- `y` bool, default true\n").bad_defaults
+
+
+@pytest.mark.parametrize("stated", ["default markdown only", "default ended—optional"])
+def test_lowercase_default_followed_by_a_one_word_note_passes(stated):
+    value = stated.split()[1].split("—")[0]
+    assert not dm.coverage([f"**`x`** `string` — default: {value}\n"], f"- `x` string, {stated}\n").bad_defaults
+
+
+def test_listed_value_inside_prose_after_another_default_passes():
+    source = "**`x`** `integer` — default: 0\n\n**`turn`** `string` — default: both\n\nPossible values: `both`, `inbound`.\n"
+    assert not dm.coverage([source], "- `x` int, default 0 both ways\n- `turn` string, default both\n").bad_defaults
+
+
+@pytest.mark.parametrize("stated", ["default 30 — 0 disables the timeout", "default 30 - 0 disables"])
+def test_description_starting_with_a_number_passes(stated):
+    assert not dm.coverage(["**`x`** `integer` — default: 30\n"], f"- `x` int, {stated}\n").bad_defaults
+
+
+def test_both_booleans_stated_fails():
+    assert dm.coverage(["**`x`** `boolean` — default: false\n"], "- `x` bool, default false, true\n").bad_defaults
+
+
+@pytest.mark.parametrize("value, stated", [("en-US", "default en-US, en-GB"), ("Polly.Joanna", "default Polly.Joanna, Polly.Matthew")])
+def test_mixed_case_default_followed_by_another_fails(value, stated):
+    assert dm.coverage([f"**`x`** `string` — default: {value}\n"], f"- `x` string, {stated}\n").bad_defaults
 
 
 if __name__ == "__main__":
