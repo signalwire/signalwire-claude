@@ -1168,9 +1168,7 @@ def test_array_item_followed_by_prose_still_counts():
     assert dm.coverage([ENDED], "- `status_events` list, default ended, which covers every outcome\n").ok
 
 
-@pytest.mark.parametrize("default", [
-    "`Inherits the top-level timeout, then 60 seconds`", "`Based on SignalWire settings`", "`none, unless set`",
-])
+@pytest.mark.parametrize("default", ["`Inherits the top-level timeout, then 60 seconds`", "`Based on SignalWire settings`"])
 def test_descriptive_default_in_code_is_not_checked(default):
     assert dm.extract_defaults(f"**`x.timeout`** `int` — default: {default}\n") in ([], [("x.timeout", "none")])
 
@@ -1207,6 +1205,58 @@ def test_nested_array_default_copied_verbatim():
     source = "- `x` (array, optional, default: `[[1,2],[3]]`)\n"
     assert dm.coverage([source], "- `x` array, default [[1,2],[3]]\n").ok
     assert dm.coverage([source], "- `x` array, default [[1,2]]\n").bad_defaults
+
+
+# Review of the list-default commit
+
+@pytest.mark.parametrize("literal", ["%Y-%m-%d", "{{var}}", "*.wav", "#000000", "50%", "https://a.com/x?y=1",
+                                     '{"a": 1}'])
+def test_one_token_code_span_default_is_a_literal(literal):
+    assert dm.extract_defaults(f"**`x`** `string` — default: `{literal}`\n") == [("x", literal)]
+
+
+@pytest.mark.parametrize("default, value", [
+    ("`60 seconds`", "60"), ("`none, unless set`", "none"), ("`swml app`", "swml app"),
+    ("`Not set`", None), ("`See below`", None), ("`Inherited from parent`", None), ("`US English`", None),
+    ("`{see below for the full shape}`", None), ("`[see below]`", None),
+])
+def test_multi_word_code_span_default_follows_the_plain_text_rules(default, value):
+    assert dm.extract_defaults(f"**`x`** `string` — default: {default}\n") == ([("x", value)] if value else [])
+
+
+def test_multi_word_list_items_without_brackets():
+    source = '- `names` (list of string, optional, default: ["swml app", "other"])\n'
+    assert dm.coverage([source], "- `names` list, default swml app, other\n").ok
+
+
+@pytest.mark.parametrize("stated", ["default (PCMU, PCMA)", "default pcmu, pcma"])
+def test_list_in_parentheses_or_other_case(stated):
+    assert dm.coverage([CODECS], f"- `codecs` array, {stated}\n").ok
+
+
+def test_quoted_item_with_a_comma():
+    source = '- `x` (list of string, optional, default: ["1,000"])\n'
+    assert dm.coverage([source], "- `x` list, default 1,000\n").ok
+    assert dm.coverage([source], '- `x` list, default "1,000"\n').ok
+
+
+@pytest.mark.parametrize("default", ["[see below]", "[the configured value]"])
+def test_bracketed_prose_is_not_a_list(default):
+    assert dm.extract_defaults(f"**`x`** `string` — default: {default}\n") == []
+
+
+def test_spaced_empty_list_is_checked():
+    source = "- `tags` (list of string, optional, default: [ ])\n"
+    assert dm.coverage([source], "- `tags` list, default none\n").bad_defaults
+    assert dm.coverage([source], "- `tags` list, default `[]`\n").ok
+
+
+@pytest.mark.parametrize("stated", ["default [[1, 2], [3]]", "default [[1,2],[3]]"])
+def test_nested_lists_compare_by_items(stated):
+    source = "- `x` (array, optional, default: `[[1,2],[3]]`)\n"
+    assert dm.coverage([source], f"- `x` array, {stated}\n").ok
+    source = '- `x` (array, optional, default: [["a"],["b"]])\n'
+    assert dm.coverage([source], "- `x` array, default [[a],[b]]\n").ok
 
 
 if __name__ == "__main__":
