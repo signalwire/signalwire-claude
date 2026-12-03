@@ -37,7 +37,7 @@ The reader is Claude, partway through writing SWML, a REST call, or a webhook ha
 ## Never
 
 - Add a fact, default, or example that is not in the source. If the source is ambiguous, keep its wording rather than resolving it.
-- Merge two parameters that look alike, or generalize a rule that the source scopes to one case.
+- Merge two parameters that look alike into one description, or generalize a rule that the source scopes to one case. Listing several names on one line, as the format rules below allow, isn't merging: each name keeps everything the source says about it.
 - Give advice or opinions. The skill's hand-written files in `skills/signalwire/workflows/` hold those; this layer holds facts.
 - Fix something that looks like a mistake in the source, such as an example with broken YAML or a field the page names but never defines. Keep it as written, mark it "(as in source)", and list it in your run report so the docs team can fix the live page.
 
@@ -52,13 +52,15 @@ Source: https://signalwire.com/docs/swml/reference/calling/connect.md
 
 A file condensed from several pages lists each one, and each endpoint block repeats its own source URL.
 
-Write one line per parameter, with its name in backticks and its type, required or default, and allowed values on that same line. The coverage check only counts a parameter or an allowed value as present when it is inside inline backticks (not a fenced example), and checks a default on the line that starts with the parameter's name, with the value right after the word: `default 60`, `(default: 60)` or `defaults to 60`. A default that the source gives on its own line (`**Default:** …`) goes on the parameter's line. A default shown only in a fenced example doesn't count.
+Write one line per parameter, with its name in backticks and its type, required or default, and allowed values on that same line. The coverage check only counts a parameter or an allowed value as present when it is inside inline backticks (not a fenced example), and checks a default on the line that starts with the parameter's name, with the value right after the word: `default 60`, `(default: 60)` or `defaults to 60`. A default the source writes as code, as `*`, or as a JSON array or object is a literal value too: write it the same way, or for an array list its items in order (`default [PCMU, PCMA]`). A default that the source gives on its own line (`**Default:** …`) goes on the parameter's line. A default shown only in a fenced example doesn't count.
 
 ```
 - `timeout` int, default 60 — seconds to wait for an answer
 - `encryption` string, default optional — values: `mandatory` | `optional` | `forbidden`
 - `to` string, required — E.164 with leading `+` (without it: rejected), `sip:`/`sips:` URI, Resource Address path, `queue:<name>`, `call:<call_id>`, or `stream:wss://…` (`ws://` rejected). `queue:`/`call:`/`stream:` must be lowercase.
 ```
+
+These lines are from `connect`. Copy their format, not their values: a parameter with the same name can allow different values on another page. On REST domain applications, for example, `encryption` allows `required` where `connect` allows `mandatory`.
 
 Write nested properties as dotted or `[]` paths (`headers[].name`), or indent them under their parent. Use the same name as the source.
 
@@ -77,25 +79,35 @@ Write the REST base URL as `https://{Your_Space_Name}.signalwire.com`. The sourc
 Condense every endpoint of one resource (create, get, list, update, delete) into a single file, for example `docs/apis/rest/queues.md`:
 
 1. The resource object schema, once.
-2. One block per endpoint: method and path (`GET /api/relay/rest/queues`, or with the base URL in front of the path), source URL, API token scope, request parameters, and the response, written as "returns the queue object" when it matches the schema. Spell out only the ways an endpoint differs from the others, such as paging fields on list or which fields update accepts.
+2. One block per endpoint: method and path (`GET /api/relay/rest/queues`, or with the base URL in front of the path), source URL, API token scope, path parameters, request parameters, and the response, written as "returns the queue object" when it matches the schema. Spell out only the ways an endpoint differs from the others, such as paging fields on list or which fields update accepts. Repeat the path parameters in every block, since each endpoint is read on its own.
+   - An endpoint that returns some other object (assigning a domain application returns a Fabric address) gives that object's schema in its own block.
+   - A response that is one of several types gives the fields they share once, then what differs for each type, such as the value of `type`.
 3. Errors and status codes, once, noting any endpoint that differs.
 
 ## Webhook payload pages
 
 Treat these as a payload schema. Give when the webhook is sent and what triggers it, the top-level fields, then the nested fields as dotted paths, then the delivery notes (for example, that delivery is best effort). There is no endpoint or scope line.
 
+A raw JSON example of the payload follows the rule for examples under Format: drop it when the field list shows the same shape.
+
 ## Catalog pages
 
-Treat a catalog, such as a TTS engine's voice list, as data. Keep every entry with its exact identifier (the voice string, model, or language code) and the attributes the source gives for it, one entry per line or as a table. Keep how an identifier is written in a voice string, such as `elevenlabs.mark:eleven_turbo_v2_5`. Drop audio samples and descriptions of how a voice sounds unless they're the only way the source tells voices apart.
+Treat a catalog, such as a TTS engine's voice list, as data. Keep every entry with its exact identifier (the voice string, model, or language code) and the attributes the source gives for it, one entry per line or as a table. Keep how an identifier is written in a voice string, such as `elevenlabs.mark:eleven_turbo_v2_5`. Drop audio samples and descriptions of how a voice sounds unless they're the only way the source tells voices apart. Attributes the source uses to choose a voice, such as language or gender, stay.
+
+A catalog table inside another kind of page, such as the ringtone list on `play`, follows the same rule: every entry, with its identifier in backticks.
+
+The usage section of a catalog page shows where an identifier goes. Keep one example for each place it goes (SWML, Relay, REST, the Dashboard), cut to the lines that show it. SDK samples that differ only in where the identifier goes become one line per language naming the method and argument.
 
 ## Verify before writing
 
-1. Run `tools/docs_mirror/docs_mirror.py coverage --condensed <file> <source.md>...`. It fails when the file is missing a field, an allowed value, an endpoint, a status code, or a short literal default named in the source. Fix every failure by restoring the fact, not by working around the check. A line starting `unchecked:` means the check found nothing it recognizes in that source, so it verified nothing; check that source entirely by hand in step 2.
+1. Run `tools/docs_mirror/docs_mirror.py coverage --condensed <file> <source.md>...`. It fails when the file is missing a field, an allowed value, an endpoint, a status code, or a literal default named in the source: a word, number or short phrase, `*`, or a JSON array or object. Fix every failure by restoring the fact, not by working around the check. A line starting `unchecked:` means the check found nothing it recognizes in that source, so it verified nothing; check that source entirely by hand in step 2.
 2. Then read the source again from top to bottom. The coverage check sees names, values, endpoints, status codes, and short literal defaults. Check these by hand, because it cannot:
    - Every constraint, warning, and behavior sentence, such as "a number without `+` is rejected".
    - Descriptive defaults ("Based on SignalWire settings", "Inherits the top-level timeout, then 60 seconds") and defaults that appear only in prose ("by default, only `ended`").
    - That each allowed value is listed under the right field. The check only confirms a value appears somewhere in the file.
    - Differences between modes or object paths that share a parameter name.
+
+   On a catalog page the check confirms little beyond the identifiers, so this re-read is the verification.
 3. Record the token counts before and after (`tools/docs_mirror/docs_mirror.py tokens <file>...`).
 
 ## Docs outside the reference

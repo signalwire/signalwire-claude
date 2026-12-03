@@ -399,16 +399,33 @@ def extract_identifiers(md: str | list[Line]) -> dict[str, set[str]]:
     return {"fields": fields, "values": values, "endpoints": endpoints, "status": status}
 
 
+def _json_container(text: str) -> str | None:
+    """The JSON array or object `text` starts with, such as ["PCMU", "PCMA"], or None."""
+    if not text.startswith(("[", "{")):
+        return None
+    try:
+        value, end = json.JSONDecoder().raw_decode(text)
+    except ValueError:
+        return None
+    return text[:end] if isinstance(value, (list, dict)) else None
+
+
 def _concrete_default(text: str) -> str | None:
     """The literal default value, or None when the default is descriptive."""
     text = text.replace("\\", "").strip()
-    if span := CODE_SPAN.match(text):  # `swml app`, or `bar`. Only used when x.
-        text = span.group(1)
-    else:  # the value ends where a clause starts: "none, unless set", "false (when unset)"
-        text = VALUE_END.split(text, maxsplit=1)[0]
+    # A default written as code: `swml app`, `*`, `["PCMU", "PCMA"]`, `"GET"`, or a code span
+    # followed by a sentence, as in "`bar`. Only used when x."
+    if span := CODE_SPAN.match(text):
+        # Written as code: a literal, whatever its shape, without quotes around it.
+        return re.sub(r"^([\"'])(.*)\1$", r"\2", span.group(1).strip()) or None
+    if container := _json_container(text):  # ["PCMU", "PCMA"]: its commas don't end it
+        return container
+    text = VALUE_END.split(text, maxsplit=1)[0]  # the value ends where a clause starts: "none, unless set"
     words = text.rstrip(".").split()
     if not words:
         return None
+    if words == ["*"]:
+        return "*"
     first = words[0].strip("[]'\"`()")
     if NUMBER.fullmatch(first):
         return first
@@ -457,8 +474,22 @@ def _word(token: str) -> re.Pattern:
 
 
 def _stated_default(value: str) -> re.Pattern:
-    """`value` given as the default: "default 60", "(default: `60`)", "defaults to 60", "default [60]"."""
-    return re.compile(rf"\bdefaults?(?:\s+(?:to|is))?[\s:=*]*[\[(`'\"]*{re.escape(value)}{WORD_END}", re.I)
+    """`value` given as the default: "default 60", "(default: `60`)", "defaults to 60", "default [60]".
+    Spacing inside the value may differ, and a JSON array's brackets and quotes are optional:
+    `[PCMU, PCMA]` and `["PCMU","PCMA"]` both state `["PCMU", "PCMA"]`."""
+    return re.compile(rf"\bdefaults?(?:\s+(?:to|is))?[\s:=*]*[\[(`'\"]*{_value_pattern(value)}{WORD_END}", re.I)
+
+
+def _value_pattern(value: str) -> str:
+    try:
+        items = json.loads(value)
+    except ValueError:
+        items = None
+    if isinstance(items, list) and items and all(isinstance(i, (str, int, float)) for i in items):
+        quoted = (rf"['\"]?{re.escape(str(i))}['\"]?" for i in items)
+        return r"\[?\s*" + r"\s*,\s*".join(quoted) + r"\s*\]?(?!\s*,)"  # no further items
+    # A JSON object's spacing may differ freely; words of a phrase stay separate words.
+    return (r"\s*" if isinstance(items, dict) else r"\s+").join(map(re.escape, value.split()))
 
 
 def _endpoint(token: str) -> re.Pattern:
@@ -748,7 +779,10 @@ def main(argv: list[str]) -> int:
         return 0 if report.ok else 1
     elif a.cmd == "stamp":
         path = Path(a.skill_md)
-        path.write_text(stamp_freshness(path.read_text(), a.day))
+        try:
+            path.write_text(stamp_freshness(path.read_text(), a.day))
+        except ValueError as e:
+            sys.exit(f"stamp: {e}")
     elif a.cmd == "tokens":
         for name in a.files:
             print(f"{approx_tokens(Path(name).read_text()):>7}  {name}")

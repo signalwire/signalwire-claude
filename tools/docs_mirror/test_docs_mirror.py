@@ -586,9 +586,12 @@ def test_multiword_backticked_default_is_checked():
     assert dm.extract_defaults(page) == [("params.app_name", "swml app")]
 
 
-@pytest.mark.parametrize("default", ['"" (empty string)', "[] (empty)"])
-def test_descriptive_default_with_an_empty_literal_in_front_is_not_checked(default):
-    assert dm.extract_defaults(f"**`foo`** `string` — default: {default}\n") == []
+def test_empty_string_default_is_not_checked():
+    assert dm.extract_defaults('**`foo`** `string` — default: "" (empty string)\n') == []
+
+
+def test_empty_array_default_with_a_note_is_the_array():
+    assert dm.extract_defaults("**`foo`** `array` — default: [] (empty)\n") == [("foo", "[]")]
 
 
 @pytest.mark.parametrize("default", ["`false` (when unset)", "false (when unset)"])
@@ -1079,6 +1082,70 @@ def test_list_item_opening_with_an_html_tag_keeps_the_list_owner():
 @pytest.mark.parametrize("opener", ["<!-- unclosed", "<!DOCTYPE html>", "<?xml version='1.0'?>", "<![CDATA[x]]>"])
 def test_html_the_stripper_cannot_shrink_does_not_loop(opener):
     assert "a" in dm.extract_identifiers(f"{opener}\n\nValid values:\n\n- `a`\n")["values"]
+
+
+# Trial run findings
+
+@pytest.mark.parametrize("default, value", [
+    ("`*`", "*"),
+    ("*", "*"),
+    ("`[]`", "[]"),
+    ('`["PCMU", "PCMA"]`', '["PCMU", "PCMA"]'),
+    ('["PCMU","PCMA"]', '["PCMU","PCMA"]'),
+    ('{"a":1}', '{"a":1}'),
+])
+def test_default_written_as_code_is_a_literal(default, value):
+    assert dm.extract_defaults(f"- `user` (string, optional, default: {default})\n") == [("user", value)]
+
+
+def test_default_written_as_code_is_checked():
+    source = '- `user` (string, optional, default: *)\n- `codecs` (list of string, optional, default: ["PCMU","PCMA"])\n'
+    right = '- `user` string, default `*`\n- `codecs` array, default `["PCMU","PCMA"]`\n'
+    wrong = '- `user` string, default `x`\n- `codecs` array, default `["OPUS"]`\n'
+    assert dm.coverage([source], right).ok, dm.coverage([source], right).render()
+    assert {n for n, _ in dm.coverage([source], wrong).bad_defaults} == {"user", "codecs"}
+
+
+def test_stamp_with_a_bad_date_exits_with_a_message(tmp_path, capsys):
+    skill = tmp_path / "SKILL.md"
+    skill.write_text("Bundled docs verified against live docs: never\n")
+    with pytest.raises(SystemExit) as e:
+        dm.main(["stamp", str(skill), "2026-12-2"])
+    assert "2026-12-2" in str(e.value.code)
+    assert skill.read_text() == "Bundled docs verified against live docs: never\n"
+
+
+@pytest.mark.parametrize("stated", ['default `["ended"]`', "default [ended]", "default ['ended']", "default ended"])
+def test_array_default_may_be_written_without_json_quoting(stated):
+    source = '- `status_events` (list of enum, optional, default: ["ended"])\n'
+    assert dm.coverage([source], f"- `status_events` list, {stated}\n").ok
+
+
+def test_empty_array_default_must_be_stated():
+    source = "- `tags` (list of string, optional, default: [])\n"
+    assert dm.coverage([source], "- `tags` list, default `[]`\n").ok
+    assert dm.coverage([source], "- `tags` list, default none\n").bad_defaults
+
+
+def test_array_default_with_extra_items_fails():
+    source = '- `codecs` (list of string, optional, default: ["PCMU","PCMA"])\n'
+    assert dm.coverage([source], "- `codecs` list, default [PCMU, PCMA, G722]\n").bad_defaults
+
+
+def test_spaced_json_array_default_is_read_whole():
+    source = '- `codecs` (list of string, optional, default: ["PCMU", "PCMA"])\n'
+    assert dm.extract_defaults(source) == [("codecs", '["PCMU", "PCMA"]')]
+    assert dm.coverage([source], "- `codecs` list, default [PCMU, OPUS]\n").bad_defaults
+
+
+def test_quoted_default_in_code_loses_its_quotes():
+    assert dm.extract_defaults('- `method` (string, optional, default: `"GET"`)\n') == [("method", "GET")]
+
+
+def test_multi_word_default_needs_its_spaces():
+    source = "**`params.app_name`** `string` — default: swml app\n"
+    assert dm.coverage([source], "- `app_name` string, default swmlapp\n").bad_defaults
+    assert dm.coverage([source], "- `app_name` string, default swml  app\n").ok
 
 
 if __name__ == "__main__":
