@@ -1280,7 +1280,7 @@ def test_scalar_defaults_are_case_sensitive_except_literals():
 
 @pytest.mark.parametrize("stated", ["default PCMU/PCMA", "default PCMU, PCMA", "default PCMU:x", "default PCMU|PCMA"])
 def test_compound_value_starting_with_the_default_fails(stated):
-    source = "**`connect.codec`** `string` — default: PCMU\n"
+    source = "**`connect.codec`** `string` — default: PCMU\n\nSupported values: `PCMU`, `PCMA`.\n"
     assert dm.coverage([source], f"- `codec` string, {stated}\n").bad_defaults
 
 
@@ -1315,7 +1315,7 @@ def test_number_followed_by_a_unit_passes(stated):
 
 @pytest.mark.parametrize("stated", ["default ended, answered", "default 30, 60"])
 def test_default_followed_by_a_value_like_word_fails(stated):
-    source = "**`x`** `string` — default: ended\n\n**`y`** `int` — default: 30\n"
+    source = "**`x`** `string` — default: ended\n\nPossible values: `ended`, `answered`.\n\n**`y`** `int` — default: 30\n"
     condensed = f"- `x` string, {stated if 'ended' in stated else 'default ended'}\n- `y` int, {stated if '30' in stated else 'default 30'}\n"
     assert dm.coverage([source], condensed).bad_defaults
 
@@ -1328,6 +1328,70 @@ def test_nested_empty_string_is_not_an_empty_list():
 
 def test_none_matches_without_case():
     assert dm.coverage(["**`x`** `string` — default: None\n"], "- `x` string, default none\n").ok
+
+
+# Review of 1043738: a stated default must end where the value ends
+
+CODEC_PAGE = ("**`connect.codec`** `string` — default: PCMU\n\nSupported values: `PCMU`, `PCMA`, `G722`, `L16`.\n\n"
+              "**`connect.page_size`** `integer` — default: 50\n")
+LIST_PAGE = ('- `codecs` (list of string, optional, default: ["PCMU","PCMA"]) — Codecs. '
+             "Supported values: `PCMU`, `PCMA`, `G722`.\n")
+
+
+@pytest.mark.parametrize("stated", [
+    "default PCMU, PCMA (offered in that order)", "default PCMU, PCMA and G722", "default PCMU.wideband",
+    "default PCMU#2", "default PCMU, pcma", "default PCMU G722",
+])
+def test_codec_default_with_more_after_it_fails(stated):
+    assert ("connect.codec", "PCMU") in dm.coverage([CODEC_PAGE], f"- `codec` string, {stated}\n- `page_size` int, default 50\n").bad_defaults
+
+
+@pytest.mark.parametrize("stated", ["default 50, 100 (max)", "default 50, 100."])
+def test_number_default_followed_by_another_number_fails(stated):
+    assert ("connect.page_size", "50") in dm.coverage([CODEC_PAGE], f"- `codec` string, default PCMU\n- `page_size` int, {stated}\n").bad_defaults
+
+
+@pytest.mark.parametrize("stated", [
+    "default PCMU, the codec offered first", "default PCMU — offered first", "default PCMU, optional",
+    "default PCMU (offered first)", "default PCMU.", "defaults to PCMU when the far end allows it",
+])
+def test_codec_default_followed_by_prose_passes(stated):
+    assert dm.coverage([CODEC_PAGE], f"- `codec` string, {stated}\n- `page_size` int, defaults to 50, max 1000\n").bad_defaults == []
+
+
+def test_list_default_with_an_extra_item_and_prose_fails():
+    assert dm.coverage([LIST_PAGE], "- `codecs` array, default PCMU, PCMA, G722 when negotiated\n").bad_defaults
+    assert dm.coverage([LIST_PAGE], '- `codecs` array, defaults to `["PCMU","PCMA"]`, so others arrive only when listed\n').bad_defaults == []
+
+
+def test_star_default_glued_to_more_fails():
+    source = "- `user` (string, optional, default: *)\n"
+    assert dm.coverage([source], "- `user` string, default *.example\n").bad_defaults
+    assert dm.coverage([source], "- `user` string, defaults to `*`, and the REST API defaults the domain\n").ok
+
+
+def test_backticked_list_of_empty_strings_is_not_checked():
+    assert dm.extract_defaults('**`x`** `array` — default: `[""]`\n') == []
+
+
+@pytest.mark.parametrize("stated", ["default PCMU, PCMA", "default PCMU, PCMA (in order)"])
+def test_second_item_fails_even_when_the_page_lists_no_values(stated):
+    source = "**`connect.codec`** `string` — default: PCMU\n"
+    assert dm.coverage([source], f"- `codec` string, {stated}\n").bad_defaults
+    source = "**`x`** `string` — default: ended\n"
+    assert dm.coverage([source], "- `x` string, default ended, answered\n").bad_defaults
+    assert not dm.coverage([source], "- `x` string, default ended, which covers every outcome\n").bad_defaults
+
+
+@pytest.mark.parametrize("stated", ["default PCMU—offered first", "default `PCMU`—offered first", "default PCMU…",
+                                    "default PCMU?", "default PCMU–offered first"])
+def test_default_followed_by_unspaced_punctuation_passes(stated):
+    source = "**`connect.codec`** `string` — default: PCMU\n"
+    assert not dm.coverage([source], f"- `codec` string, {stated}\n").bad_defaults
+
+
+def test_list_default_followed_by_an_unspaced_dash_passes():
+    assert not dm.coverage([CODECS], '- `codecs` array, defaults to `["PCMU","PCMA"]`—in order\n').bad_defaults
 
 
 if __name__ == "__main__":

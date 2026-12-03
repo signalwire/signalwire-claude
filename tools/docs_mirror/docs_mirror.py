@@ -420,7 +420,7 @@ def _concrete_default(text: str) -> str | None:
     if span := CODE_SPAN.match(text):
         text = re.sub(r"^([\"'])([^\"']*)\1$", r"\2", span.group(1).strip())
         if text and len(text.split()) == 1:
-            return _list_default(text) or _json_object(text) or text
+            return _list_default(text) if _bracketed(text) else _json_object(text) or text
     if _bracketed(text):  # a list, or prose in brackets: never cut to its first word
         return _list_default(text)
     if container := _json_object(text):  # {"a": 1}
@@ -481,13 +481,12 @@ def _word(token: str) -> re.Pattern:
 DEFAULT_PHRASE = re.compile(r"\bdefaults?(?:\s+(?:to|is))?[\s:=*]*", re.I)
 # Values compared without case.
 CASELESS = {"true", "false", "null", "none"}
-# After a stated default: not more of a compound value (PCMU/PCMA, en:US). A colon followed
-# by a space, or a closing backtick, ends the value: "`PCMU`: first offered".
-VALUE_ENDS_HERE = WORD_END + r"(?![/=+@%|])(?!:\S)"
-# A comma and one more word after a stated default: another item (PCMU, PCMA) when the word
-# has the default's shape, a note (PCMU, optional / 30, seconds) when it doesn't.
-NEXT_ITEM = re.compile(r"[`'\"]?\s*,\s*[`'\"]?([^\s,;)`'\"]+)[`'\"]?\s*(?:,|;|\)|\s[—–-]\s|$)")
-NOTE_WORDS = {"optional", "required", "recommended", "deprecated", "nullable", "unset"}
+# Words after a stated default that annotate it rather than add to it: "PCMU, optional".
+NOTE_WORDS = {"optional", "required", "recommended", "deprecated", "nullable", "unset", "read-only"}
+# The next word after a stated default, past a comma or space and any opening quote.
+# What follows a word that stands alone as a list item: a comma, ";", ")", a description, or the end.
+ITEM_END = re.compile(r"[`'\"\]]*\s*(?:,|;|\)|\(|\s[—–-]\s|$)")
+NEXT_WORD = re.compile(r"\s*,?\s*[`'\"\[]*([^\s,;:()\]`'\"]+)")
 # Where a description starts after a value on a condensed line: " — ", "; ", " (".
 DESCRIPTION_START = re.compile(r"\s[—–-]\s|;|\s\(")
 
@@ -517,10 +516,15 @@ def _bracketed(text: str) -> str | None:
     return next((text[:i + 1] for i, ch, depth in _scan(text) if ch == "]" and depth == 0), None)
 
 
+def _top_level_spans(text: str) -> list[tuple[int, int]]:
+    """Where the parts of `text` are, split at commas that aren't inside brackets, braces or quotes."""
+    cuts = [i for i, ch, depth in _scan(text) if ch == "," and depth == 0]
+    return list(zip([0, *(c + 1 for c in cuts)], [*cuts, len(text)]))
+
+
 def _top_level(text: str) -> list[str]:
     """`text` split at the commas that aren't inside brackets, braces or quotes."""
-    cuts = [i for i, ch, depth in _scan(text) if ch == "," and depth == 0]
-    return [text[a + 1:b] for a, b in zip([-1, *cuts], [*cuts, len(text)])]
+    return [text[a:b] for a, b in _top_level_spans(text)]
 
 
 def _unquote(token: str) -> str:
@@ -530,7 +534,7 @@ def _unquote(token: str) -> str:
 
 def _norm(item: str) -> str:
     """A list item as compared: unquoted, a nested list item by item. Case matters, except in
-    true, false and null."""
+    true, false, null and none."""
     item = _unquote(item)
     if _bracketed(item) == item and item:
         return "[" + ",".join(_norm(p) for p in _top_level(item[1:-1]) if p.strip()) + "]"
@@ -567,63 +571,89 @@ def _list_default(text: str) -> str | None:
     return listed
 
 
-def _stated_items(line: str) -> list[list[str]]:
-    """The ways a condensed line can be read as giving a list after the word "default": a
-    bracketed list; the comma-separated items up to a description (" — ", "; ", " (");
-    a run of one-word items, where a first item followed by prose counts on its own
-    ("default 60 seconds" gives 60); or the whole value as one item ("default 1,000")."""
+def _ends_cleanly(after: str, known: set[str], shape: str) -> bool:
+    """Whether a stated default ends where the value ends, given the text right after it.
+
+    The next character must be a space, a closing quote, backtick, bracket or parenthesis,
+    or , ; . : followed by a space or the end of the line, so PCMU.wideband, PCMU#2 and
+    *.example don't state PCMU or *; a dash, ellipsis, ? or ! may follow directly. A word
+    after a comma or space is another item, and the default doesn't end there, when it's one
+    of the page's values (PCMU, PCMA or PCMU G722), a number after a number (50, 100), or a
+    word shaped like the default standing alone as an item (PCMU, PCMA where the page lists no
+    values). Prose and notes such as "optional" may follow. `shape` is the default's _shape."""
+    def separator(text: str) -> bool:
+        return (not text or text[0].isspace() or text[0] in "—–…?!"
+                or (text[0] in ",;.:" and (len(text) == 1 or text[1].isspace())))
+    rest = after.lstrip("`'\")]")
+    if not separator(rest):
+        return False
+    if rest[:1] in (";", ".", ":") or rest.lstrip().startswith("("):
+        return True  # a new clause or sentence, or a note in parentheses: "14400 (4 hours)"
+    following = NEXT_WORD.match(rest)
+    word = following.group(1).rstrip(".") if following else ""
+    if not word or word.lower() in NOTE_WORDS:
+        return True
+    if word.lower() in known or (shape == "number" and NUMBER.fullmatch(word)):
+        return False
+    stands_alone = ITEM_END.match(rest, following.end())  # PCMU, PCMA / PCMU, PCMA (in order)
+    return not (stands_alone and _shape(word) == shape)
+
+
+def _stated_items(line: str) -> list[tuple[list[str], str]]:
+    """The ways a condensed line can be read as giving a list after the word "default", each
+    with the text that follows it: a bracketed list; the comma-separated items up to a
+    description (" — ", "; ", " ("); a run of one-word items, where a first item followed by
+    prose counts on its own ("default 60 seconds" gives 60); or the whole value as one item
+    ("default 1,000")."""
     out = []
     for m in DEFAULT_PHRASE.finditer(line):
         rest = line[m.end():].lstrip("`")
         if listed := _bracketed(rest):
-            out.append(_items(listed))
+            out.append((_items(listed), rest[len(listed):]))
             continue
-        value = DESCRIPTION_START.split(rest, maxsplit=1)[0]
-        parts = [p for p in _top_level(value) if _unquote(p)]
-        run = []
-        for k, part in enumerate(parts):
-            words = _unquote(part).split()
-            if k and len(words) > 1:
-                break  # "ended, which covers…": prose, not another item
-            run.append(_norm(words[0]))
+        description = DESCRIPTION_START.search(rest)
+        value = rest[:description.start()] if description else rest
+        spans = [(a, b) for a, b in _top_level_spans(value) if _unquote(value[a:b])]
+        run, run_end = [], 0
+        for k, (a, b) in enumerate(spans):
+            words = list(re.finditer(r"\S+", value[a:b]))
+            if (k and len(words) > 1) or _unquote(words[0].group()).lower() in NOTE_WORDS:
+                break  # "ended, which covers…" or "ended, optional": not another item
+            run.append(_norm(words[0].group()))
+            run_end = a + words[0].end()
             if len(words) > 1:
                 break
-        readings = [[_norm(p) for p in parts], run]
-        if len(parts) > 1:
-            readings.append([_norm(value)])  # one item with a comma in it: "default 1,000"
-        out += [items for items in readings if items]
+        readings = [([_norm(value[a:b]) for a, b in spans], rest[len(value):]), (run, rest[run_end:])]
+        if len(spans) > 1:
+            readings.append(([_norm(value)], rest[len(value):]))  # one item with a comma in it: "default 1,000"
+        out += [(items, after) for items, after in readings if items]
     return out
 
 
-def _default_matcher(value: str):
+def _default_matcher(value: str, known: set[str]):
     """A test for whether a condensed line gives `value` as the default: "default 60",
     "(default: `60`)", "defaults to 60". A list default must give the same items in order,
     however they're quoted or bracketed; an empty list must be written `[]`. Case matters,
-    except in true, false and null. Spacing inside other values may differ, but the words of a
-    phrase stay separate words, and the value must end there: `PCMU/PCMA` or `PCMU, PCMA`
-    doesn't state PCMU."""
+    except in true, false, null and none. Spacing inside other values may differ, but the
+    words of a phrase stay separate words. Either way the stated value must end where the
+    default does (see _ends_cleanly); `known` holds the page's values, lowercased."""
     if value.lstrip().startswith("["):
         items = _items(value)
-        return lambda line: items in _stated_items(line)
+        shape = _shape(items[-1]) if items else ""
+        return lambda line: any(got == items and _ends_cleanly(after, known, shape)
+                                for got, after in _stated_items(line))
     is_object = value.startswith("{")  # only a JSON object default starts with "{"
     literal = (r"\s*" if is_object else r"\s+").join(map(re.escape, value.split()))
     if value.lower() in CASELESS:
         literal = rf"(?i:{literal})"
-    pattern = re.compile(rf"(?i:{DEFAULT_PHRASE.pattern})[\[(`'\"]*{literal}{VALUE_ENDS_HERE}")
-
-    def states(line: str) -> bool:
-        for m in pattern.finditer(line):
-            following = NEXT_ITEM.match(line, m.end())
-            word = following.group(1) if following else ""
-            if not word or word.lower() in NOTE_WORDS or _shape(word) != _shape(value):
-                return True
-        return False
-    return states
+    pattern = re.compile(rf"(?i:{DEFAULT_PHRASE.pattern})[\[(`'\"]*{literal}")
+    shape = _shape(value)
+    return lambda line: any(_ends_cleanly(line[m.end():], known, shape) for m in pattern.finditer(line))
 
 
 def _shape(token: str) -> str:
-    """What kind of token a value is, to tell another list item from a note: 30 and 60 are
-    numbers, PCMU and PCMA capitals, ended and answered lowercase."""
+    """What kind of token a value is: 30 and 60 are numbers, PCMU and PCMA capitals, ended and
+    answered lowercase."""
     if NUMBER.fullmatch(token):
         return "number"
     return "upper" if token.isupper() else "lower" if token.islower() else "mixed"
@@ -705,9 +735,10 @@ def coverage(sources: list[str], condensed: str, names: list[str] | None = None)
         else:
             report.missing[kind] = {t for t in tokens if not _word(t).search(prose)}
 
+    known = {v.lower() for v in wanted["values"]}  # the pages' values: another list item, not prose
     for name, value in sorted(defaults):
         holders = _default_holders(name, lines)
-        if not any(map(_default_matcher(value), holders)):  # no holder: only in an example, or nowhere
+        if not any(map(_default_matcher(value, known), holders)):  # no holder: only in an example, or nowhere
             report.bad_defaults.append((name, value))
     return report
 
