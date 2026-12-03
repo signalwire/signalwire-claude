@@ -306,11 +306,9 @@ def test_default_must_be_on_a_line_naming_field_in_code():
     assert ("params.app_name", "swml app") in report.bad_defaults
 
 
-
 def test_bold_variable_names_are_fields():
     page = "## Variables\n\n**connect_result:** `connected` or `failed`.\n"
     assert "connect_result" in dm.extract_identifiers(page)["fields"]
-
 
 
 def test_code_fences_do_not_break_span_matching():
@@ -323,7 +321,6 @@ def test_field_only_in_a_fenced_example_is_missing():
     condensed = "```yaml\napp_name: x\n```\n"
     report = dm.coverage([PARAMS_PAGE], condensed)
     assert "app_name" in report.missing["fields"]
-
 
 
 def test_stamp_freshness_replaces_never():
@@ -389,7 +386,6 @@ def test_fetch_and_check_read_urls_file(tmp_path, monkeypatch, capsys):
     assert json.loads(capsys.readouterr().out)["changed"] == [b]
 
 
-
 def test_check_reads_several_urls_files(tmp_path, monkeypatch, capsys):
     """pages.txt and watch.txt share one manifest, so check must see both lists."""
     ref, guide = "https://signalwire.com/docs/swml/reference/a.md", "https://signalwire.com/docs/platform/b.md"
@@ -422,7 +418,6 @@ def test_check_reports_404_page_as_removed(tmp_path, monkeypatch, capsys):
     capsys.readouterr()
     dm.main(["check", "--manifest", str(manifest), gone])
     assert json.loads(capsys.readouterr().out)["removed"] == [gone]
-
 
 
 def test_coverage_catches_dropped_list_endpoint_when_get_by_id_remains():
@@ -679,7 +674,6 @@ def test_local_path_outside_docs_stays_relative():
     assert dm.local_path("https://signalwire.com/docs/swml/llms.txt") == "swml/llms.txt.md"
 
 
-
 # Round 3 review
 
 def test_rest_field_default_is_extracted():
@@ -826,7 +820,7 @@ def test_default_value_must_follow_the_word_default():
     condensed = "- `enabled` boolean, default false; set to true to enable\n"
     assert ("a.enabled", "true") in dm.coverage([source], condensed).bad_defaults
     for ok in ["- `enabled` boolean, default true\n", "- `enabled` boolean (default: `true`)\n",
-               "- `enabled` boolean; defaults to true\n", "- `enabled` boolean, default [true]\n"]:
+               "- `enabled` boolean; defaults to true\n"]:
         assert dm.coverage([source], ok).ok, ok
 
 
@@ -1115,21 +1109,10 @@ def test_stamp_with_a_bad_date_exits_with_a_message(tmp_path, capsys):
     assert skill.read_text() == "Bundled docs verified against live docs: never\n"
 
 
-@pytest.mark.parametrize("stated", ['default `["ended"]`', "default [ended]", "default ['ended']", "default ended"])
-def test_array_default_may_be_written_without_json_quoting(stated):
-    source = '- `status_events` (list of enum, optional, default: ["ended"])\n'
-    assert dm.coverage([source], f"- `status_events` list, {stated}\n").ok
-
-
 def test_empty_array_default_must_be_stated():
     source = "- `tags` (list of string, optional, default: [])\n"
     assert dm.coverage([source], "- `tags` list, default `[]`\n").ok
     assert dm.coverage([source], "- `tags` list, default none\n").bad_defaults
-
-
-def test_array_default_with_extra_items_fails():
-    source = '- `codecs` (list of string, optional, default: ["PCMU","PCMA"])\n'
-    assert dm.coverage([source], "- `codecs` list, default [PCMU, PCMA, G722]\n").bad_defaults
 
 
 def test_spaced_json_array_default_is_read_whole():
@@ -1150,23 +1133,6 @@ def test_multi_word_default_needs_its_spaces():
 
 # Review of the symbolic-default commit
 
-CODECS = '- `codecs` (list of string, optional, default: ["PCMU","PCMA"])\n'
-ENDED = '- `status_events` (list of enum, optional, default: ["ended"])\n'
-
-
-def test_array_items_may_each_be_in_backticks():
-    assert dm.coverage([CODECS], "- `codecs` list, default [`PCMU`, `PCMA`]\n").ok
-    assert dm.coverage([CODECS], "- `codecs` list, default `PCMU`, `PCMA`\n").ok
-
-
-@pytest.mark.parametrize("stated", ["default `ended`, `answered`", "default 'ended', 'answered'", "default ended, answered"])
-def test_an_extra_quoted_array_item_fails(stated):
-    assert dm.coverage([ENDED], f"- `status_events` list, {stated}\n").bad_defaults
-
-
-def test_array_item_followed_by_prose_still_counts():
-    assert dm.coverage([ENDED], "- `status_events` list, default ended, which covers every outcome\n").ok
-
 
 @pytest.mark.parametrize("default", ["`Inherits the top-level timeout, then 60 seconds`", "`Based on SignalWire settings`"])
 def test_descriptive_default_in_code_is_not_checked(default):
@@ -1186,12 +1152,6 @@ def test_unbalanced_quotes_are_not_stripped(default):
 def test_numeric_array_items_keep_their_spelling():
     source = "- `levels` (list of number, optional, default: [1e3, 2.50])\n"
     assert dm.coverage([source], "- `levels` list, default [1e3, 2.50]\n").ok
-
-
-@pytest.mark.parametrize("stated", ["default PCMU, PCMA — codecs to offer", "default `PCMU`, `PCMA` — codecs to offer",
-                                    "default PCMU, PCMA; see below"])
-def test_unbracketed_list_followed_by_a_description(stated):
-    assert dm.coverage([CODECS], f"- `codecs` array, {stated}\n").ok
 
 
 @pytest.mark.parametrize("default", ["`[PCMU, PCMA]`", "`['PCMU', 'PCMA']`", "[PCMU, PCMA]"])
@@ -1224,22 +1184,6 @@ def test_multi_word_code_span_default_follows_the_plain_text_rules(default, valu
     assert dm.extract_defaults(f"**`x`** `string` — default: {default}\n") == ([("x", value)] if value else [])
 
 
-def test_multi_word_list_items_without_brackets():
-    source = '- `names` (list of string, optional, default: ["swml app", "other"])\n'
-    assert dm.coverage([source], "- `names` list, default swml app, other\n").ok
-
-
-def test_list_in_parentheses():
-    assert dm.coverage([CODECS], "- `codecs` array, default (PCMU, PCMA)\n").ok
-    assert dm.coverage([CODECS], "- `codecs` array, default pcmu, pcma\n").bad_defaults  # case matters
-
-
-def test_quoted_item_with_a_comma():
-    source = '- `x` (list of string, optional, default: ["1,000"])\n'
-    assert dm.coverage([source], "- `x` list, default 1,000\n").ok
-    assert dm.coverage([source], '- `x` list, default "1,000"\n').ok
-
-
 @pytest.mark.parametrize("default", ["[see below]", "[the configured value]"])
 def test_bracketed_prose_is_not_a_list(default):
     assert dm.extract_defaults(f"**`x`** `string` — default: {default}\n") == []
@@ -1267,27 +1211,9 @@ def test_list_of_one_empty_string_is_not_an_empty_list():
     assert dm.coverage([source], "- `ip_auth` list, default `[]`\n").ok
 
 
-def test_list_defaults_are_case_sensitive():
-    source = '- `pos_to_expand` (list of string, optional, default: ["NOUN","VERB","ADJ","ADV"])\n'
-    assert dm.coverage([source], "- `pos_to_expand` list, default noun, verb, adj, adv\n").bad_defaults
-    assert dm.coverage([source], "- `pos_to_expand` list, default NOUN, VERB, ADJ, ADV\n").ok
-
-
 def test_scalar_defaults_are_case_sensitive_except_literals():
     source = "**`connect.codec`** `string` — default: PCMU\n\n**`connect.ring`** `boolean` — default: true\n"
     assert dm.coverage([source], "- `codec` string, default pcmu\n- `ring` bool, default `True`\n").bad_defaults == [("connect.codec", "PCMU")]
-
-
-@pytest.mark.parametrize("stated", ["default PCMU/PCMA", "default PCMU, PCMA", "default PCMU:x", "default PCMU|PCMA"])
-def test_compound_value_starting_with_the_default_fails(stated):
-    source = "**`connect.codec`** `string` — default: PCMU\n"
-    assert dm.coverage([source], f"- `codec` string, {stated}\n").bad_defaults
-
-
-@pytest.mark.parametrize("stated", ["default PCMU, the codec offered first", "default PCMU — codec offered", "default PCMU."])
-def test_default_followed_by_prose_passes(stated):
-    source = "**`connect.codec`** `string` — default: PCMU\n"
-    assert dm.coverage([source], f"- `codec` string, {stated}\n").ok
 
 
 @pytest.mark.parametrize("default, wrong, right", [
@@ -1299,25 +1225,6 @@ def test_bracketed_default_is_never_cut_to_its_first_word(default, wrong, right)
     source = f"**`x`** `string` — default: {default}\n"
     assert dm.coverage([source], f"- `x` string, {wrong}\n").bad_defaults
     assert dm.coverage([source], f"- `x` string, {right}\n").ok
-
-
-@pytest.mark.parametrize("stated", ["default PCMU, optional", "(default: PCMU, optional)", "default `PCMU`: first offered",
-                                    "default PCMU, required", "default PCMU, deprecated"])
-def test_default_followed_by_a_one_word_note_passes(stated):
-    source = "**`connect.codec`** `string` — default: PCMU\n"
-    assert dm.coverage([source], f"- `codec` string, {stated}\n").ok, stated
-
-
-@pytest.mark.parametrize("stated", ["default 30, seconds", "(default: 30, seconds)"])
-def test_number_followed_by_a_unit_passes(stated):
-    assert dm.coverage(["**`x`** `int` — default: 30\n"], f"- `x` int, {stated}\n").ok
-
-
-@pytest.mark.parametrize("stated", ["default ended, answered", "default 30, 60"])
-def test_default_followed_by_a_value_like_word_fails(stated):
-    source = "**`x`** `string` — default: ended\n\n**`y`** `int` — default: 30\n"
-    condensed = f"- `x` string, {stated if 'ended' in stated else 'default ended'}\n- `y` int, {stated if '30' in stated else 'default 30'}\n"
-    assert dm.coverage([source], condensed).bad_defaults
 
 
 def test_nested_empty_string_is_not_an_empty_list():
@@ -1332,118 +1239,87 @@ def test_none_matches_without_case():
 
 # Review of 1043738: a stated default must end where the value ends
 
-CODEC_PAGE = ("**`connect.codec`** `string` — default: PCMU\n\nSupported values: `PCMU`, `PCMA`, `G722`, `L16`.\n\n"
-              "**`connect.page_size`** `integer` — default: 50\n")
-LIST_PAGE = ('- `codecs` (list of string, optional, default: ["PCMU","PCMA"]) — Codecs. '
-             "Supported values: `PCMU`, `PCMA`, `G722`.\n")
-
-
-@pytest.mark.parametrize("stated", [
-    "default PCMU, PCMA (offered in that order)", "default PCMU, PCMA and G722", "default PCMU.wideband",
-    "default PCMU#2", "default PCMU, pcma", "default PCMU G722",
-])
-def test_codec_default_with_more_after_it_fails(stated):
-    assert ("connect.codec", "PCMU") in dm.coverage([CODEC_PAGE], f"- `codec` string, {stated}\n- `page_size` int, default 50\n").bad_defaults
-
-
-@pytest.mark.parametrize("stated", ["default 50, 100 (max)", "default 50, 100."])
-def test_number_default_followed_by_another_number_fails(stated):
-    assert ("connect.page_size", "50") in dm.coverage([CODEC_PAGE], f"- `codec` string, default PCMU\n- `page_size` int, {stated}\n").bad_defaults
-
-
-@pytest.mark.parametrize("stated", [
-    "default PCMU, the codec offered first", "default PCMU — offered first", "default PCMU, optional",
-    "default PCMU (offered first)", "default PCMU.", "defaults to PCMU when the far end allows it",
-])
-def test_codec_default_followed_by_prose_passes(stated):
-    assert dm.coverage([CODEC_PAGE], f"- `codec` string, {stated}\n- `page_size` int, defaults to 50, max 1000\n").bad_defaults == []
-
-
-def test_list_default_with_an_extra_item_and_prose_fails():
-    assert dm.coverage([LIST_PAGE], "- `codecs` array, default PCMU, PCMA, G722 when negotiated\n").bad_defaults
-    assert dm.coverage([LIST_PAGE], '- `codecs` array, defaults to `["PCMU","PCMA"]`, so others arrive only when listed\n').bad_defaults == []
-
-
-def test_star_default_glued_to_more_fails():
-    source = "- `user` (string, optional, default: *)\n"
-    assert dm.coverage([source], "- `user` string, default *.example\n").bad_defaults
-    assert dm.coverage([source], "- `user` string, defaults to `*`, and the REST API defaults the domain\n").ok
-
 
 def test_backticked_list_of_empty_strings_is_not_checked():
     assert dm.extract_defaults('**`x`** `array` — default: `[""]`\n') == []
 
 
-@pytest.mark.parametrize("stated", ["default PCMU, PCMA", "default PCMU, PCMA (in order)"])
-def test_second_item_fails_even_when_the_page_lists_no_values(stated):
-    source = "**`connect.codec`** `string` — default: PCMU\n"
-    assert dm.coverage([source], f"- `codec` string, {stated}\n").bad_defaults
-    source = "**`x`** `string` — default: ended\n"
-    assert dm.coverage([source], "- `x` string, default ended, answered\n").bad_defaults
-    assert not dm.coverage([source], "- `x` string, default ended, which covers every outcome\n").bad_defaults
+# The stated-default contract (CONDENSING.md): "default X", "(default: X)" or "defaults to X",
+# X the whole value, ending at a comma, period, colon or semicolon, a dash, a parenthesis or the
+# end of the line; a list in brackets. Whatever follows X is prose.
+
+def _bad(source, condensed):
+    return dm.coverage([source], condensed).bad_defaults
 
 
-@pytest.mark.parametrize("stated", ["default PCMU—offered first", "default `PCMU`—offered first", "default PCMU…",
-                                    "default PCMU?", "default PCMU–offered first"])
-def test_default_followed_by_unspaced_punctuation_passes(stated):
-    source = "**`connect.codec`** `string` — default: PCMU\n"
-    assert not dm.coverage([source], f"- `codec` string, {stated}\n").bad_defaults
+SIXTY = "**`connect.timeout`** `integer` — default: 60\n"
+PCMU = "**`connect.codec`** `string` — default: PCMU\n"
+FALSE = "**`x.ring`** `boolean` — default: false\n"
+CODEC_LIST = '- `codecs` (list of string, optional, default: ["PCMU","PCMA"])\n'
 
 
-def test_list_default_followed_by_an_unspaced_dash_passes():
-    assert not dm.coverage([CODECS], '- `codecs` array, defaults to `["PCMU","PCMA"]`—in order\n').bad_defaults
-
-
-# Review of 6840c8e: a second value reached through a joining word or range
-
-JOIN_PAGE = ("**`connect.codec`** `string` — default: PCMU\n\nSupported values: `PCMU`, `PCMA`.\n\n"
-             "**`connect.timeout`** `integer` — default: 60\n\n"
-             "**`connect.turn`** `string` — default: both\n\nPossible values: `both`, `inbound`.\n")
-
-
-@pytest.mark.parametrize("name, stated", [
-    ("connect.codec", "default PCMU and PCMA"), ("connect.codec", "default `PCMU` and `PCMA`"),
-    ("connect.codec", "default PCMU ... PCMA"), ("connect.turn", "default both or inbound"),
-    ("connect.timeout", "default 60 or 120"), ("connect.timeout", "default 60 to 120"),
-    ("connect.timeout", "default 60–120"), ("connect.timeout", "default 60—120"), ("connect.timeout", "default 60…120"),
+@pytest.mark.parametrize("stated", [
+    "default 60", "(default: 60)", "defaults to 60.", "default `60` — seconds", "default 60 (seconds)",
+    "default 60, 0–3600", "default 60; see below", "default 60 — 0 disables", "default 60: seconds",
+    "**Default:** `60`",
 ])
-def test_second_value_after_a_joining_word_or_range_fails(name, stated):
-    leaf = name.split(".")[-1]
-    lines = {"codec": "default PCMU", "timeout": "default 60", "turn": "default both"}
-    lines[leaf] = stated
-    condensed = "".join(f"- `{k}` x, {v}\n" for k, v in lines.items())
-    assert [n for n, _ in dm.coverage([JOIN_PAGE], condensed).bad_defaults] == [name]
+def test_stated_number_default_passes(stated):
+    assert not _bad(SIXTY, f"- `timeout` int, {stated}\n"), stated
 
 
-@pytest.mark.parametrize("stated", ["default false only", "default true always", "default false—read-only"])
-def test_bool_default_followed_by_a_one_word_note_passes(stated):
-    assert not dm.coverage(["**`x`** `boolean` — default: false\n\n**`y`** `boolean` — default: true\n"],
-                           f"- `x` bool, {stated.replace('true', 'false')}\n- `y` bool, default true\n").bad_defaults
+@pytest.mark.parametrize("source, stated", [
+    (FALSE, "default false, true enables it"), (FALSE, "default `false`, `true` waits for the user"),
+    ("**`x.lang`** `string` — default: en\n", "default en, language to use"),
+    ("**`x.events`** `string` — default: ended\n", "default ended, events to report"),
+    ("**`x.engine`** `string` — default: deepgram:nova-3\n", "default deepgram:nova-3, see engines"),
+    ("**`x.size`** `string` — default: 1,000\n", "default 1,000 — maximum"),
+    ("**`x.app_name`** `string` — default: swml app\n", "default swml app — identifier"),
+    ("**`x.user`** `string` — default: *\n", "defaults to `*`, and the REST API sets the domain"),
+])
+def test_value_followed_by_prose_after_an_end_marker_passes(source, stated):
+    leaf = source.split("`")[1].split(".")[-1]
+    assert not _bad(source, f"- `{leaf}` x, {stated}\n"), stated
 
 
-@pytest.mark.parametrize("stated", ["default markdown only", "default ended—optional"])
-def test_lowercase_default_followed_by_a_one_word_note_passes(stated):
-    value = stated.split()[1].split("—")[0]
-    assert not dm.coverage([f"**`x`** `string` — default: {value}\n"], f"- `x` string, {stated}\n").bad_defaults
+@pytest.mark.parametrize("stated", [
+    "default PCMU | PCMA", "default PCMU/PCMA", "default PCMU PCMA", "default PCMU.wideband", "default PCMU#2",
+    "default pcmu", "default PCMA", "default `PCMU` and `PCMA`",
+])
+def test_stated_value_that_isnt_the_default_fails(stated):
+    assert _bad(PCMU, f"- `codec` string, {stated}\n") == [("connect.codec", "PCMU")], stated
 
 
-def test_listed_value_inside_prose_after_another_default_passes():
-    source = "**`x`** `integer` — default: 0\n\n**`turn`** `string` — default: both\n\nPossible values: `both`, `inbound`.\n"
-    assert not dm.coverage([source], "- `x` int, default 0 both ways\n- `turn` string, default both\n").bad_defaults
+@pytest.mark.parametrize("stated", ["default 60 seconds", "default 60–120", "default 60—120", "default 60…120",
+                                    "default 60—seconds"])
+def test_more_value_without_an_end_marker_fails(stated):
+    assert _bad(SIXTY, f"- `timeout` int, {stated}\n"), stated
 
 
-@pytest.mark.parametrize("stated", ["default 30 — 0 disables the timeout", "default 30 - 0 disables"])
-def test_description_starting_with_a_number_passes(stated):
-    assert not dm.coverage(["**`x`** `integer` — default: 30\n"], f"- `x` int, {stated}\n").bad_defaults
+@pytest.mark.parametrize("value, stated", [
+    ('{"a": 1, "b": 2}', 'default {"a": 1, "b": 2} — the options'),
+    ('{"a": 1, "b": 2}', 'default `{"a":1,"b":2}`'),
+    ("`now()`", "default `now()` — evaluated per call"),
+    ("`a;b`", "default `a;b`"),
+    ("`x-(y)`", "default `x-(y)`, as written"),
+])
+def test_object_or_code_default_is_read_whole(value, stated):
+    assert not _bad(f"**`x.v`** `string` — default: {value}\n", f"- `v` x, {stated}\n"), stated
 
 
-def test_both_booleans_stated_fails():
-    assert dm.coverage(["**`x`** `boolean` — default: false\n"], "- `x` bool, default false, true\n").bad_defaults
+@pytest.mark.parametrize("stated", [
+    "default [PCMU, PCMA]", 'defaults to `["PCMU","PCMA"]`, so others arrive only when listed',
+    "default [`PCMU`, `PCMA`] — codecs to offer", "default ['PCMU', 'PCMA']",
+])
+def test_bracketed_list_default_passes(stated):
+    assert not _bad(CODEC_LIST, f"- `codecs` array, {stated}\n"), stated
 
 
-@pytest.mark.parametrize("value, stated", [("en-US", "default en-US, en-GB"), ("Polly.Joanna", "default Polly.Joanna, Polly.Matthew")])
-def test_mixed_case_default_followed_by_another_fails(value, stated):
-    assert dm.coverage([f"**`x`** `string` — default: {value}\n"], f"- `x` string, {stated}\n").bad_defaults
+@pytest.mark.parametrize("stated", [
+    "default PCMU, PCMA", "default [PCMU, PCMA, G722]", "default [PCMU]", "default [pcmu, pcma]",
+    "default [PCMA, PCMU]", "default `PCMU` | `PCMA`",
+])
+def test_list_default_must_be_the_same_bracketed_list(stated):
+    assert _bad(CODEC_LIST, f"- `codecs` array, {stated}\n"), stated
 
 
 if __name__ == "__main__":
