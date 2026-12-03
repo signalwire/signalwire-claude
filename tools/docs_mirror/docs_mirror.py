@@ -413,12 +413,13 @@ def _json_container(text: str) -> str | None:
 def _concrete_default(text: str) -> str | None:
     """The literal default value, or None when the default is descriptive."""
     text = text.replace("\\", "").strip()
-    # A default written as code: `swml app`, `*`, `["PCMU", "PCMA"]`, `"GET"`, or a code span
-    # followed by a sentence, as in "`bar`. Only used when x."
+    # A default written as code ends with the code: `swml app`, `"GET"`, or "`bar`. Only used
+    # when x." What's inside goes through the same filters, so a sentence in code is skipped.
     if span := CODE_SPAN.match(text):
-        # Written as code: a literal, whatever its shape, without quotes around it.
-        return re.sub(r"^([\"'])(.*)\1$", r"\2", span.group(1).strip()) or None
-    if container := _json_container(text):  # ["PCMU", "PCMA"]: its commas don't end it
+        text = re.sub(r"^([\"'])([^\"']*)\1$", r"\2", span.group(1).strip())  # balanced quotes only
+    if listed := _bracketed(text):  # [PCMU, PCMA] or ["PCMU", "PCMA"]: its commas don't end it
+        return listed if listed == "[]" or _items(listed) else None  # [""]: nothing to check
+    if container := _json_container(text):  # {"a": 1}
         return container
     text = VALUE_END.split(text, maxsplit=1)[0]  # the value ends where a clause starts: "none, unless set"
     words = text.rstrip(".").split()
@@ -473,23 +474,100 @@ def _word(token: str) -> re.Pattern:
     return re.compile(rf"(?<![\w\-])(?<!\d\.){re.escape(token)}{WORD_END}")
 
 
-def _stated_default(value: str) -> re.Pattern:
-    """`value` given as the default: "default 60", "(default: `60`)", "defaults to 60", "default [60]".
-    Spacing inside the value may differ, and a JSON array's brackets and quotes are optional:
-    `[PCMU, PCMA]` and `["PCMU","PCMA"]` both state `["PCMU", "PCMA"]`."""
-    return re.compile(rf"\bdefaults?(?:\s+(?:to|is))?[\s:=*]*[\[(`'\"]*{_value_pattern(value)}{WORD_END}", re.I)
+DEFAULT_PHRASE = re.compile(r"\bdefaults?(?:\s+(?:to|is))?[\s:=*]*", re.I)
+# Where a description starts after a value on a condensed line: " — ", "; ", " (".
+DESCRIPTION_START = re.compile(r"\s[—–-]\s|;|\s\(")
 
 
-def _value_pattern(value: str) -> str:
+def _bracketed(text: str) -> str | None:
+    """The bracketed list `text` starts with, up to its matching "]": [a, [b, c]]."""
+    depth, quote = 0, ""
+    for i, ch in enumerate(text):
+        if quote:
+            quote = "" if ch == quote else quote
+        elif ch in "\"'":
+            quote = ch
+        elif ch in "[{":
+            depth += 1
+        elif ch in "]}":
+            depth -= 1
+            if depth == 0:
+                return text[:i + 1] if text.startswith("[") else None
+        elif depth == 0:
+            return None  # doesn't start with "["
+    return None
+
+
+def _top_level(inner: str) -> list[str]:
+    """`inner` split at the commas that aren't inside brackets, braces or quotes."""
+    parts, depth, quote, start = [], 0, "", 0
+    for i, ch in enumerate(inner):
+        if quote:
+            quote = "" if ch == quote else quote
+        elif ch in "\"'":
+            quote = ch
+        elif ch in "[{":
+            depth += 1
+        elif ch in "]}":
+            depth -= 1
+        elif ch == "," and depth == 0:
+            parts.append(inner[start:i])
+            start = i + 1
+    return parts + [inner[start:]]
+
+
+def _unquote(token: str) -> str:
+    """A list item without the backticks or quotes around it."""
+    return token.strip().strip("`'\"").strip()
+
+
+def _items(text: str) -> list[str]:
+    """The items of a list default as written: [PCMU, "PCMA"] or `a`, `b` give PCMU, PCMA / a, b;
+    [[1,2],[3]] gives [1,2] and [3]."""
+    inner = text.strip().strip("`")
+    if listed := _bracketed(inner):
+        inner = listed[1:-1]
+    return [i for p in _top_level(inner) if (i := _unquote(p))]
+
+
+def _stated_items(line: str) -> list[list[str]]:
+    """The item lists a condensed line gives after the word "default": a bracketed list, or a
+    run of single-word items separated by commas. A first item followed by prose counts on
+    its own ("default 60 seconds" gives 60)."""
+    out = []
+    for m in DEFAULT_PHRASE.finditer(line):
+        rest = line[m.end():]
+        if rest.lstrip("`").startswith("["):
+            if listed := _bracketed(rest.lstrip("`")):
+                out.append(_items(listed))
+            continue
+        items = []
+        for k, raw in enumerate(re.split(r",\s*", rest)):
+            piece, *description = DESCRIPTION_START.split(raw, maxsplit=1)  # PCMA — codecs to offer
+            words = piece.split()
+            if not words or (k and len(words) > 1):
+                break  # "ended, which covers…": prose, not another item
+            items.append(_unquote(_unquote(words[0]).rstrip(".;)")))
+            if len(words) > 1 or description:
+                break
+        if items:
+            out.append(items)
+    return out
+
+
+def _states_default(value: str, line: str) -> bool:
+    """`line` gives `value` as the default: "default 60", "(default: `60`)", "defaults to 60".
+    A list default must give the same items in order, however they're quoted or bracketed;
+    an empty list must be written `[]`. Spacing inside other values may differ, but the words
+    of a phrase stay separate words."""
+    if value.lstrip().startswith("["):
+        return _items(value) in _stated_items(line)
     try:
-        items = json.loads(value)
+        is_object = isinstance(json.loads(value), dict)
     except ValueError:
-        items = None
-    if isinstance(items, list) and items and all(isinstance(i, (str, int, float)) for i in items):
-        quoted = (rf"['\"]?{re.escape(str(i))}['\"]?" for i in items)
-        return r"\[?\s*" + r"\s*,\s*".join(quoted) + r"\s*\]?(?!\s*,)"  # no further items
-    # A JSON object's spacing may differ freely; words of a phrase stay separate words.
-    return (r"\s*" if isinstance(items, dict) else r"\s+").join(map(re.escape, value.split()))
+        is_object = False
+    literal = (r"\s*" if is_object else r"\s+").join(map(re.escape, value.split()))
+    return re.search(rf"{DEFAULT_PHRASE.pattern}[\[(`'\"]*{literal}{WORD_END}", line, re.I) is not None
 
 
 def _endpoint(token: str) -> re.Pattern:
@@ -570,7 +648,7 @@ def coverage(sources: list[str], condensed: str, names: list[str] | None = None)
 
     for name, value in sorted(defaults):
         holders = _default_holders(name, lines)
-        if not any(map(_stated_default(value).search, holders)):  # no holder: only in an example, or nowhere
+        if not any(_states_default(value, line) for line in holders):  # no holder: only in an example, or nowhere
             report.bad_defaults.append((name, value))
     return report
 

@@ -145,7 +145,7 @@ def test_code_blocks_are_not_scanned():
 def test_extract_defaults_keeps_only_concrete_values():
     defaults = dict(dm.extract_defaults(SWML_PAGE))
     assert defaults["connect.timeout"] == "60"
-    assert defaults["connect.call_state_events"] == "ended"
+    assert defaults["connect.call_state_events"] == "['ended']"
     assert defaults["connect.encryption"] == "optional"
     assert "connect.codecs" not in defaults  # "Based on SignalWire settings" is not a value
 
@@ -1146,6 +1146,67 @@ def test_multi_word_default_needs_its_spaces():
     source = "**`params.app_name`** `string` — default: swml app\n"
     assert dm.coverage([source], "- `app_name` string, default swmlapp\n").bad_defaults
     assert dm.coverage([source], "- `app_name` string, default swml  app\n").ok
+
+
+# Review of the symbolic-default commit
+
+CODECS = '- `codecs` (list of string, optional, default: ["PCMU","PCMA"])\n'
+ENDED = '- `status_events` (list of enum, optional, default: ["ended"])\n'
+
+
+def test_array_items_may_each_be_in_backticks():
+    assert dm.coverage([CODECS], "- `codecs` list, default [`PCMU`, `PCMA`]\n").ok
+    assert dm.coverage([CODECS], "- `codecs` list, default `PCMU`, `PCMA`\n").ok
+
+
+@pytest.mark.parametrize("stated", ["default `ended`, `answered`", "default 'ended', 'answered'", "default ended, answered"])
+def test_an_extra_quoted_array_item_fails(stated):
+    assert dm.coverage([ENDED], f"- `status_events` list, {stated}\n").bad_defaults
+
+
+def test_array_item_followed_by_prose_still_counts():
+    assert dm.coverage([ENDED], "- `status_events` list, default ended, which covers every outcome\n").ok
+
+
+@pytest.mark.parametrize("default", [
+    "`Inherits the top-level timeout, then 60 seconds`", "`Based on SignalWire settings`", "`none, unless set`",
+])
+def test_descriptive_default_in_code_is_not_checked(default):
+    assert dm.extract_defaults(f"**`x.timeout`** `int` — default: {default}\n") in ([], [("x.timeout", "none")])
+
+
+def test_array_of_empty_strings_is_not_checked():
+    assert dm.extract_defaults('- `tags` (list of string, optional, default: [""])\n') == []
+
+
+@pytest.mark.parametrize("default", ['`"a" or "b"`', "`'a', 'b'`"])
+def test_unbalanced_quotes_are_not_stripped(default):
+    got = dm.extract_defaults(f"- `m` (string, optional, default: {default})\n")
+    assert ("m", 'a" or "b') not in got and ("m", "a', 'b") not in got
+
+
+def test_numeric_array_items_keep_their_spelling():
+    source = "- `levels` (list of number, optional, default: [1e3, 2.50])\n"
+    assert dm.coverage([source], "- `levels` list, default [1e3, 2.50]\n").ok
+
+
+@pytest.mark.parametrize("stated", ["default PCMU, PCMA — codecs to offer", "default `PCMU`, `PCMA` — codecs to offer",
+                                    "default PCMU, PCMA; see below"])
+def test_unbracketed_list_followed_by_a_description(stated):
+    assert dm.coverage([CODECS], f"- `codecs` array, {stated}\n").ok
+
+
+@pytest.mark.parametrize("default", ["`[PCMU, PCMA]`", "`['PCMU', 'PCMA']`", "[PCMU, PCMA]"])
+def test_bracketed_list_default_is_read_whole(default):
+    source = f"- `codecs` (list of string, optional, default: {default})\n"
+    assert dm.coverage([source], "- `codecs` array, default PCMU\n").bad_defaults
+    assert dm.coverage([source], "- `codecs` array, default [PCMU, PCMA]\n").ok
+
+
+def test_nested_array_default_copied_verbatim():
+    source = "- `x` (array, optional, default: `[[1,2],[3]]`)\n"
+    assert dm.coverage([source], "- `x` array, default [[1,2],[3]]\n").ok
+    assert dm.coverage([source], "- `x` array, default [[1,2]]\n").bad_defaults
 
 
 if __name__ == "__main__":

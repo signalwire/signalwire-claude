@@ -52,7 +52,7 @@ Source: https://signalwire.com/docs/swml/reference/calling/connect.md
 
 A file condensed from several pages lists each one, and each endpoint block repeats its own source URL.
 
-Write one line per parameter, with its name in backticks and its type, required or default, and allowed values on that same line. The coverage check only counts a parameter or an allowed value as present when it is inside inline backticks (not a fenced example), and checks a default on the line that starts with the parameter's name, with the value right after the word: `default 60`, `(default: 60)` or `defaults to 60`. A default the source writes as code, as `*`, or as a JSON array or object is a literal value too: write it the same way, or for an array list its items in order (`default [PCMU, PCMA]`). A default that the source gives on its own line (`**Default:** …`) goes on the parameter's line. A default shown only in a fenced example doesn't count.
+Write one line per parameter, with its name in backticks and its type, required or default, and allowed values on that same line. The coverage check only counts a parameter or an allowed value as present when it is inside inline backticks (not a fenced example), and checks a default on the line that starts with the parameter's name, with the value right after the word: `default 60`, `(default: 60)` or `defaults to 60`. A default of `*` or a JSON array or object is a literal value too, whether or not the source puts it in code: write it the same way, or for an array give its items in order, with or without brackets, quotes or backticks (`default [PCMU, PCMA]`, ``default `PCMU`, `PCMA` ``). An item the source doesn't have fails, and an empty array is written `[]`. A default that the source gives on its own line (`**Default:** …`) goes on the parameter's line. A default shown only in a fenced example doesn't count.
 
 ```
 - `timeout` int, default 60 — seconds to wait for an answer
@@ -103,7 +103,7 @@ The usage section of a catalog page shows where an identifier goes. Keep one exa
 1. Run `tools/docs_mirror/docs_mirror.py coverage --condensed <file> <source.md>...`. It fails when the file is missing a field, an allowed value, an endpoint, a status code, or a literal default named in the source: a word, number or short phrase, `*`, or a JSON array or object. Fix every failure by restoring the fact, not by working around the check. A line starting `unchecked:` means the check found nothing it recognizes in that source, so it verified nothing; check that source entirely by hand in step 2.
 2. Then read the source again from top to bottom. The coverage check sees names, values, endpoints, status codes, and short literal defaults. Check these by hand, because it cannot:
    - Every constraint, warning, and behavior sentence, such as "a number without `+` is rejected".
-   - Descriptive defaults ("Based on SignalWire settings", "Inherits the top-level timeout, then 60 seconds") and defaults that appear only in prose ("by default, only `ended`").
+   - Descriptive defaults ("Based on SignalWire settings", "Inherits the top-level timeout, then 60 seconds"), whether or not the source puts them in code, and defaults that appear only in prose ("by default, only `ended`").
    - That each allowed value is listed under the right field. The check only confirms a value appears somewhere in the file.
    - Differences between modes or object paths that share a parameter name.
 
