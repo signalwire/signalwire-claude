@@ -110,6 +110,17 @@ The usage section of a catalog page shows where an identifier goes. Keep one exa
    On a catalog page the check confirms little beyond the identifiers, so this re-read is the verification.
 3. Record the token counts before and after (`tools/docs_mirror/docs_mirror.py tokens <file>...`).
 
+## Updating a changed page
+
+When a page that already has a condensed file changes, update that file in three steps.
+
+1. **Fold in the new text.** Read the new source against the condensed file and find every fact that was added, changed, or removed. Put new and changed text into the condensed file next to the parameter or section it belongs to, in the source's own words for now, and take out what the source no longer says. Leave lines whose facts didn't change as they are.
+2. **Condense.** Condense the result with the rules above, so the folded-in text reads like the rest of the file.
+3. **Evaluate.** Check that the re-condensed file is correct:
+   - Run the coverage check and read the source again from top to bottom, as in [Verify before writing](#verify-before-writing).
+   - Compare the file with its previous version (`git diff`). Everything it no longer says must be gone from the source, and every changed fact must match the source.
+   - In your run report, list each fact whose meaning reversed or changed in a way a reader of the old copy would get wrong, such as a duration unit that now means minutes instead of seconds.
+
 ## Docs outside the reference
 
 Pages outside the reference (guides, platform pages, compliance rules) aren't condensed, but they're still where many of the facts a developer needs live: limits, procedures, carrier and compliance rules, and the right way to combine features. When a page in `watch.txt` changes, or a new one appears, decide what the change means for someone building on SignalWire, and write that into the skill by hand.
@@ -146,7 +157,7 @@ Two more files hold the state between runs:
 - `cache/` holds the raw pages from the latest fetch. It is ignored by git; delete it whenever you like.
 
 - **Daily:** run `tools/docs_mirror/docs_mirror.py check --manifest tools/docs_mirror/manifest.json --urls-file tools/docs_mirror/pages.txt --urls-file tools/docs_mirror/watch.txt`. Pass both lists. A recorded page is reported as removed when it is gone, or when it is in neither `pages.txt` nor `watch.txt`.
-  - For each changed or new page in `pages.txt`, run `tools/docs_mirror/docs_mirror.py fetch --out tools/docs_mirror/cache <url>`, re-condense it from the copy in `tools/docs_mirror/cache/`, and verify it.
+  - For each changed or new page in `pages.txt`, run `tools/docs_mirror/docs_mirror.py fetch --out tools/docs_mirror/cache <url>`, and condense it from the copy in `tools/docs_mirror/cache/`. A new page is condensed and verified as above; a page that already has a condensed file is updated as described in [Updating a changed page](#updating-a-changed-page).
   - For each changed or new page in `watch.txt`, fetch it the same way and update the hand-written files as described in [Docs outside the reference](#docs-outside-the-reference).
   - Once a page is handled (it passes verification, or its hand-written update is done), mark it processed with `tools/docs_mirror/docs_mirror.py record --cache tools/docs_mirror/cache --manifest tools/docs_mirror/manifest.json <url>`. This stores the hash of the copy you worked from. Don't record a page you couldn't finish; the next run reports it again.
   - Pages under `errors` failed to load (a timeout or a 5xx, after one retry). They are not removed; the next run checks them again. Mention them in your run report if they fail two runs in a row.
