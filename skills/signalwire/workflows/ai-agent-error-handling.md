@@ -389,3 +389,4 @@ class LoggingAgent(AgentBase):
 4. **Log everything** - Capture details for debugging
 5. **Know when to escalate** - Transfer to humans when appropriate
 6. **Be specific when helpful** - "Check the order number" is better than "try again"
+7. **Don't claim an outcome you don't know.** - If a handler fails after it may have committed, tell the model the result is unknown and what to say. If it declines on purpose, say what is true now and what to offer instead.

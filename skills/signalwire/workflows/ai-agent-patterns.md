@@ -13,6 +13,8 @@ Four layers of control. Only the first one depends on the model cooperating:
 | Transition scope | `valid_steps` has three states: unset or null still offers `next_step` as `["next"]`; a non-empty list offers only those names; `[]` is deny-all and removes `next_step`. Leave `set_valid_contexts` unset so `change_context` is not offered; an empty list still offers it. These lists only constrain what the model is offered. A `change_step` or `change_context` action from a function can still jump to any existing step or context, and a gather `completion_action` can still move to any step. |
 | Execution authority | The handler checks real state, then commits. The model can ask. Code decides. |
 
+Test: replace the model with a keypad menu. Any verification, refund, or transfer whose outcome would change is being decided in the prompt; move it into a handler.
+
 When wording differs by mode, register a copy of the tool for each mode with `define_tool`, reusing the original's description and parameters, and list each copy only in its own step's `set_functions`. Don't have a tool read a mode flag in `global_data` (a mode flag can drift from the real context).
 
 ```python
