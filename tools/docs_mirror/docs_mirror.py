@@ -31,7 +31,7 @@ import time
 import urllib.error
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from functools import cached_property
 from datetime import date
 from pathlib import Path
@@ -67,6 +67,8 @@ RETRY_DELAY = 2  # seconds before the one retry of a page that failed to load
 TRANSIENT_ERRORS = (OSError, http.client.HTTPException, UnicodeDecodeError)
 MARKDOWN = MarkdownIt("commonmark").enable("table")
 HTML_TAG = re.compile(r"<!--.*?-->|</?[A-Za-z][^>]*>", re.S)
+# What may follow the code on a line that names a list's parent: `connect` object, `parallel[]` list:
+OWNER_REST = re.compile(r"\s*(?:(?:object|array|list|map|dict)\b)?\s*:?\s*", re.I)
 
 
 def strip_boilerplate(md: str) -> str:
@@ -97,11 +99,16 @@ class Line:
     kind: str = "text"  # "heading", "text", or "row"
     level: int = 0  # heading level
     item_start: bool = False  # the first line of a list item
-    item_first: bool = False  # the first line of a bullet list item
+    bullet: bool = False  # in a bullet (not numbered) list
     parents: tuple[str, ...] = ()  # names of the enclosing list items
     followed_by: tuple[str, ...] = ()  # names of the list items right after this line
     cells: tuple[tuple[Token, ...], ...] = ()  # a table row's cells
     header: tuple[str, ...] = ()  # a table row's column headers, lowercased
+
+    @property
+    def item_first(self) -> bool:
+        """The first line of a bullet list item."""
+        return self.item_start and self.bullet
 
     @cached_property
     def text(self) -> str:
@@ -195,20 +202,48 @@ def _fence_closed(fence: SyntaxTreeNode) -> bool:
 
 
 def _owner(node: SyntaxTreeNode, i: int) -> str | None:
-    """The name a list's items sit under when the block before the list is a one-line
-    paragraph that names something: `connect` object, then its properties."""
+    """The name a list's items sit under when the block before it is a one-line paragraph
+    that only names something: `connect` object, or `parallel[]` list:. A sentence that
+    starts with code isn't one."""
     if i == 0 or node.children[i - 1].type != "paragraph" or (node.type == "list_item" and i == 1):
         return None  # nothing before it, or the paragraph is the list item's own first line
     lines = _split(node.children[i - 1].children[0])
-    lead = Line(lines[0]).lead if len(lines) == 1 else None
-    return lead.content if lead else None
+    line = Line(lines[0]) if len(lines) == 1 else None
+    if line and line.lead and OWNER_REST.fullmatch(line.after(1)):
+        return line.lead.content
+    return None
 
 
-def _walk(node: SyntaxTreeNode, parents: tuple[str, ...], item: str | None = None, bullet: bool = False):
+def _list_names(names: tuple[str | None, ...]) -> tuple[str, ...]:
+    """The names of list items, up to the first item that doesn't start with code."""
+    return names[:names.index(None)] if None in names else names
+
+
+def _next_list(node: SyntaxTreeNode, i: int) -> tuple[str, ...]:
+    """The names of the list a "Valid values:" line in block `i` introduces: the next block,
+    past any HTML that is only tags or comments, when it is a list or an indented block that
+    opens with one."""
+    for after in node.children[i + 1:]:
+        if after.type == "html_block" and not HTML_TAG.sub("", after.content).strip():
+            continue
+        if after.type == "code_block":
+            after = SyntaxTreeNode(MARKDOWN.parse(after.content))
+            after = after.children[0] if after.children else after
+        if after.type in ("bullet_list", "ordered_list"):
+            return _list_names(tuple(map(_item_name, after.children)))
+        return ()
+    return ()
+
+
+def _walk(node: SyntaxTreeNode, parents: tuple[str, ...], item: str | None = None, bullet: bool = False,
+          later: tuple[str | None, ...] = (), owner: str | None = None):
     """Lines under a block node. `item` is the name of the list item `node` is, if it is one:
     its first line is described with `parents`, everything after with the item's name added.
-    `bullet` is set for an item of a bullet (not numbered) list."""
+    `bullet` is set for an item of a bullet (not numbered) list. `later` holds the names of
+    the list items that follow `node` (the rest of its list, or the list after the HTML or
+    indented block it was parsed from), and `owner` names the parent of a list that opens it."""
     inner = (*parents, item) if item else parents
+    last = len(node.children) - 1
     for i, child in enumerate(node.children):
         if child.type == "heading" and child.markup in ("-", "="):
             # A line directly above a --- rule parses as a heading; in these docs it's a
@@ -219,26 +254,33 @@ def _walk(node: SyntaxTreeNode, parents: tuple[str, ...], item: str | None = Non
                 yield Line(tokens, kind="heading", level=int(child.tag[1]))
         elif child.type == "paragraph":
             lines = _split(child.children[0])
+            # The list items a "Valid values:" line introduces: the list right after it, or
+            # when it ends the block, what follows the block.
+            followed = (_next_list(node, i) or (_list_names(later) if i == last else ())) \
+                if Line(lines[-1]).text.rstrip().endswith(":") else ()
             for j, tokens in enumerate(lines):
                 first = node.type == "list_item" and i == 0 and j == 0
-                yield Line(tokens, item_start=first, item_first=first and bullet, parents=parents if first else inner)
+                yield Line(tokens, item_start=first, bullet=bullet, parents=parents if first else inner,
+                           followed_by=followed if j == len(lines) - 1 else ())
         elif child.type in ("bullet_list", "ordered_list"):
-            owner = _owner(node, i)
-            for list_item in child.children:
-                yield from _walk(list_item, (*inner, owner) if owner else inner,
-                                 _item_name(list_item), child.type == "bullet_list")
+            names = tuple(map(_item_name, child.children))
+            parent = _owner(node, i) or (owner if i == 0 else None)
+            for k, list_item in enumerate(child.children):
+                yield from _walk(list_item, (*inner, parent) if parent else inner, names[k],
+                                 child.type == "bullet_list", names[k + 1:])
         elif child.type == "blockquote":
             yield from _walk(child, inner)
         elif child.type == "table":
             yield from _table(child)
         elif child.type == "fence" and child.map and not _fence_closed(child):
             yield from _lines(child.content, inner)
-        elif child.type == "html_block":  # <Note>, <div>, ...: read what the tags wrap
-            yield from _lines(HTML_TAG.sub("", child.content), inner)
-        elif child.type == "code_block":
-            # Four-space indentation, as inside MDX components such as <Tabs>, not code:
-            # the docs fence their examples.
-            yield from _lines(child.content, inner)
+        elif child.type in ("html_block", "code_block"):
+            # HTML (<Note>, <div>): read what the tags wrap. Four-space indentation, as inside
+            # MDX components such as <Tabs>, is not code: the docs fence their examples.
+            # A naming paragraph before the block owns a list that opens inside it.
+            content = HTML_TAG.sub("", child.content) if child.type == "html_block" else child.content
+            following = _next_list(node, i) or (later if i == last else ())
+            yield from _lines(content, inner, _owner(node, i), following)
         # a closed fence, hr: nothing to read
 
 
@@ -256,22 +298,9 @@ def _table(table: SyntaxTreeNode):
             yield Line(tuple(joined), kind="row", cells=cells, header=header)
 
 
-def _lines(md: str, parents: tuple[str, ...] = ()) -> list[Line]:
-    lines = list(_walk(SyntaxTreeNode(MARKDOWN.parse(md)), parents))
-    for i, line in enumerate(lines):  # "Valid values:" then the list items that come next
-        if not line.text.rstrip().endswith(":"):
-            continue
-        names, level = [], None
-        for following in lines[i + 1:]:
-            if names and following.parents[:len(level) + 1] == (*level, names[-1]):
-                continue  # more of the item just named: a second line, paragraph or sub-list
-            if not (following.item_start and following.lead) or (level is not None and following.parents != level):
-                break  # not a list item, or an item of another list level
-            level = following.parents
-            names.append(following.lead.content)
-        if names:
-            lines[i] = replace(line, followed_by=tuple(names))
-    return lines
+def _lines(md: str, parents: tuple[str, ...] = (), owner: str | None = None,
+           later: tuple[str | None, ...] = ()) -> list[Line]:
+    return list(_walk(SyntaxTreeNode(MARKDOWN.parse(md)), parents, later=later, owner=owner))
 
 
 def page_lines(md: str) -> list[Line]:

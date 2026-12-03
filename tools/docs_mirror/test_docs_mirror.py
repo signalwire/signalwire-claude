@@ -1030,5 +1030,35 @@ def test_value_run_stops_at_an_outer_list_item():
     lines = dm.page_lines(page)
     assert lines[0].followed_by == ("a", "b")
 
+
+# Regression review 2 of the parser rewrite
+
+def test_value_list_ends_at_a_rule():
+    page = "Valid values:\n\n- `a`\n- `b`\n\n---\n\n- `c`\n- `d`\n"
+    values = dm.extract_identifiers(page)["values"]
+    assert {"a", "b"} <= values and not {"c", "d"} & values
+
+
+def test_prose_starting_with_code_does_not_own_the_next_list():
+    source = "**`timeout`** `int` — default: 60\n"
+    condensed = "`connect.to` picks the destination; the other properties:\n- `timeout` int, default 60\n- `y` see `timeout` (default 30)\n"
+    assert dm.coverage([source], condensed).ok, dm.coverage([source], condensed).render()
+    assert dm.page_lines("`calling.call.state` payload:\n- `params.call_id` string\n")[1].path == "params.call_id"
+
+
+def test_owner_line_before_an_indented_block():
+    lines = dm.page_lines("`connect` object\n\n    - `timeout` int, default 60\n")
+    assert lines[-1].path == "connect.timeout"
+
+
+@pytest.mark.parametrize("page", [
+    "Valid values:\n\n    - `a`\n    - `b`\n",
+    "<Note>\nValid values:\n</Note>\n\n- `a`\n- `b`\n",
+    "Valid values:\n<!-- x -->\n\n- `a`\n- `b`\n",
+])
+def test_value_list_across_an_indented_or_html_block(page):
+    assert {"a", "b"} <= dm.extract_identifiers(page)["values"]
+
+
 if __name__ == "__main__":
     sys.exit(pytest.main([__file__, "-q"]))
