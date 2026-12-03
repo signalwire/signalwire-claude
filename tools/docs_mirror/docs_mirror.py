@@ -32,7 +32,7 @@ import urllib.error
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
-from functools import cached_property
+from functools import cache, cached_property
 from datetime import date
 from pathlib import Path
 from urllib.parse import unquote, urlparse
@@ -50,8 +50,6 @@ CODE_SPAN = re.compile(r"`([^`]+)`")
 ENDPOINT = re.compile(r"^(GET|POST|PUT|PATCH|DELETE)\s+(\S+)")
 STATUS = re.compile(r"^([1-5]\d\d)\b")
 DEFAULT = re.compile(r"\bdefault:\s*(.+)$", re.I)
-# A condensed line that states a default, in free form: "default 60" or "(default: 60)".
-STATES_DEFAULT = re.compile(r"\bdefaults?\b", re.I)
 FRESHNESS = re.compile(r"(verified against live docs: )(\d{4}-\d{2}-\d{2}|never)")
 # Where a plain default ends: a comma or period followed by a space, a semicolon, an opening
 # parenthesis, or a spaced dash. A comma inside a token (spell,number or 1,000) doesn't end it.
@@ -478,7 +476,7 @@ def _word(token: str) -> re.Pattern:
     return re.compile(rf"(?<![\w\-])(?<!\d\.){re.escape(token)}{WORD_END}")
 
 
-DEFAULT_PHRASE = re.compile(r"\bdefaults?(?:\s+(?:to|is))?[\s:=]*", re.I)  # bold markers are already gone from Line.text
+DEFAULT_PHRASE = re.compile(r"\bdefaults?(?:\s+(?:to|is)\b)?[\s:=]*", re.I)  # bold markers are already gone from Line.text
 # Values compared without case.
 CASELESS = {"true", "false", "null", "none"}
 # Where a stated default's value ends on a condensed line: a comma, period or colon followed
@@ -569,20 +567,27 @@ def _list_default(text: str) -> str | None:
     return listed
 
 
-def _stated_values(line: str) -> list[str]:
-    """What a condensed line gives as a default, each time it says "default": the code span,
-    bracketed list or braced object after it, or the text up to where DEFAULT_END says the
-    value ends."""
+# A default stated right after a mention of a field: "`timeout` (default 60)".
+ATTACHED_DEFAULT = re.compile(rf"\s*\(?\s*(?i:{DEFAULT_PHRASE.pattern})")
+# A number and a unit in code, `60 seconds`, which states the number.
+NUMBER_AND_UNIT = re.compile(r"`-?\d[\d,.]*\s+[A-Za-z]+`")
+
+
+@cache
+def _stated_values(line: str) -> tuple[str, ...]:
+    """What a condensed line gives as a default, each time it says "default": a code span,
+    bracketed list or braced object after it, read whole when an end marker follows it, or
+    else the text up to where DEFAULT_END says the value ends."""
     out = []
     for m in DEFAULT_PHRASE.finditer(line):
         rest = line[m.end():]
-        whole = CODE_SPAN.match(rest) or None  # `now()`, `a;b`: the code is the value
-        whole = whole.group(0) if whole else _bracketed(rest) or _bracketed(rest, "{")
+        span = CODE_SPAN.match(rest)  # `now()`, `a;b`: the code is the value
+        whole = span.group(0) if span else _bracketed(rest) or _bracketed(rest, "{")
         if whole and DEFAULT_END.match(rest, len(whole)):  # and an end marker follows it
             out.append(whole)
-        else:
+        else:  # `PCMU` or `PCMA`: read on to the end marker, so the extra value is kept
             out.append(rest[:DEFAULT_END.search(rest).start()])
-    return out
+    return tuple(out)
 
 
 def _literal(text: str) -> str:
@@ -590,23 +595,22 @@ def _literal(text: str) -> str:
     return " ".join(text.strip().strip("`").strip().split()).strip("\"'")
 
 
-def _default_matcher(value: str):
-    """A test for whether a condensed line gives `value` as the default. CONDENSING.md has the
-    writer state a default in one form: "default X", "(default: X)" or "defaults to X", where X
-    is the whole value and ends at a comma, period, colon or semicolon, a dash, a parenthesis or
-    the end of the line, and a list is written in brackets. X must be the source's value:
-    case matters, except in true, false, null and none; spacing doesn't, and a list compares
-    item by item however its items are quoted. Whatever follows X is prose."""
+def _value_check(value: str):
+    """A test for whether a stated value X (from _stated_values) is `value`. CONDENSING.md has
+    the writer state a default as "default X", "(default: X)" or "defaults to X": X must be
+    the source's value. Case matters, except in true, false, null and none; spacing doesn't;
+    a list compares item by item however its items are quoted. A code value of several words
+    is read like the source's (`60 seconds` is 60)."""
     if value.lstrip().startswith("["):
         items = _items(value)
-        return lambda line: any(_bracketed(x.lstrip("`")) and _items(x) == items for x in _stated_values(line))
+        return lambda x: _bracketed(x.strip().strip("`")) is not None and _items(x) == items
     if value.startswith("{"):  # a JSON object: spacing anywhere may differ
         compact = "".join(value.split())
-        return lambda line: any("".join(_literal(x).split()) == compact for x in _stated_values(line))
-    wanted = _literal(value)
-    caseless = wanted.lower() in CASELESS
-    return lambda line: any((_literal(x).lower() == wanted.lower()) if caseless else _literal(x) == wanted
-                            for x in _stated_values(line))
+        return lambda x: "".join(_literal(x).split()) == compact
+    wanted = value.lower() if value.lower() in CASELESS else value
+    def same(text: str | None) -> bool:
+        return text is not None and (text.lower() if text.lower() in CASELESS else text) == wanted
+    return lambda x: same(_literal(x)) or (NUMBER_AND_UNIT.fullmatch(x) is not None and same(_concrete_default(x)))
 
 
 def _endpoint(token: str) -> re.Pattern:
@@ -622,23 +626,46 @@ def _is_suffix(short: str, path: str) -> bool:
     return path == short or path.endswith("." + short)
 
 
-def _default_holders(path: str, lines: list[Line]) -> list[str]:
-    """Lines that describe the property or mention it by a trailing part of its path.
-    Narrowed, in order of preference, to the lines that describe it and state a default,
-    then any that describe it, then any that state a default, so a cross-reference can't
-    vouch for the value. A line describes the property when it starts with its name and
-    its indented parents complete a trailing part of the path."""
-    segments = path.split(".")
-    mentions = [re.compile(rf"(?<![\w\-.]){re.escape('.'.join(segments[i:]))}(?![\w\-.\[])")
-                for i in range(len(segments))]
-    # A source property with no parent path (its scope came from a heading) is described by
-    # any line whose path ends in its name.
+def _concrete(stated: str) -> bool:
+    """Whether a stated default that isn't the right value claims to be a value, rather than
+    describe one. A description reads like one: three or more words starting with a lowercase
+    word ("inherits top-level `timeout`", "inherited from Single mode"). A right value always
+    counts, even when it reads like that ("visa mastercard amex")."""
+    words = stated.split()
+    return not (len(words) >= 3 and words[0][:1].islower()) and bool(words)
+
+
+def _default_statements(path: str, lines: list[Line]) -> tuple[list[tuple[str, ...]], list[str], bool, list[str]]:
+    """Where a condensed file states the property's default.
+
+    Returns the values stated on each of its own lines that states one, the
+    defaults stated right after a mention of it elsewhere ("`timeout` (default 60)" in a
+    summary), whether it has own lines at all, and every line that names it. A line is the
+    property's own when it starts with the property's name, written out or completed by its
+    indented parents; only the most specific own lines count (`parallel[].timeout` over
+    `timeout`). A property with no parent path (its scope came from a heading) is described
+    by any line whose path ends in its name."""
     describes = (lambda p: _is_suffix(path, p)) if "." not in path else (lambda p: _is_suffix(p, path))
-    own = [l.text for l in lines if l.path and describes(l.path)]
-    holders = own + [l.text for l in lines if l.text not in own
-                     and any(m.search(s) for m in mentions for s in l.spans)]
-    stating = [l for l in holders if STATES_DEFAULT.search(l)]
-    return [l for l in own if l in stating] or own or stating or holders
+
+    def specificity(line: Line) -> int:
+        names = [n for n in (line.path, _path(line.lead.content) if line.lead else None) if n and describes(n)]
+        return max((n.count(".") + 1 for n in names), default=0)
+
+    ranked = [(specificity(l), l) for l in lines]
+    best = max((n for n, _ in ranked), default=0)
+    if "." not in path:  # scope from a heading: no line is more its own than another
+        ranked = [(best if n else 0, l) for n, l in ranked]
+    own = [stated for n, l in ranked if n and n == best and (stated := _stated_values(l.text))]
+    attached, naming = [], []
+    for l in lines:
+        for i, token in enumerate(l.tokens):
+            if token.kind == "code" and (name := _path(token.content)) and describes(name):
+                if l.text not in naming:
+                    naming.append(l.text)
+                after = Line(l.tokens[i + 1:]).text
+                if l.lead is not token and ATTACHED_DEFAULT.match(after):
+                    attached.append(_stated_values(after)[0])
+    return own, attached, best > 0, naming
 
 
 @dataclass
@@ -686,8 +713,18 @@ def coverage(sources: list[str], condensed: str, names: list[str] | None = None)
             report.missing[kind] = {t for t in tokens if not _word(t).search(prose)}
 
     for name, value in sorted(defaults):
-        holders = _default_holders(name, lines)
-        if not any(map(_default_matcher(value), holders)):  # no holder: only in an example, or nowhere
+        right = _value_check(value)
+        own, attached, has_own, naming = _default_statements(name, lines)
+        statements = own + [(x,) for x in attached]
+        named_right = any(right(x) for line in naming for x in _stated_values(line))
+        if "." not in name:  # scope from a heading: any of its own lines may be the one, else any naming line
+            ok = any(map(right, (x for stated in own for x in stated))) if own else named_right
+        elif statements:  # every place that states a value for it states the right one, and one does
+            ok = all(any(map(right, stated)) or not any(map(_concrete, stated)) for stated in statements) \
+                and any(map(right, (x for stated in statements for x in stated)))
+        else:  # its own lines give no value (a cross-reference can't vouch for it), or it has none
+            ok = not has_own and named_right
+        if not ok:
             report.bad_defaults.append((name, value))
     return report
 

@@ -1283,7 +1283,7 @@ def test_value_followed_by_prose_after_an_end_marker_passes(source, stated):
 
 @pytest.mark.parametrize("stated", [
     "default PCMU | PCMA", "default PCMU/PCMA", "default PCMU PCMA", "default PCMU.wideband", "default PCMU#2",
-    "default pcmu", "default PCMA", "default `PCMU` and `PCMA`",
+    "default pcmu", "default PCMA", "default `PCMU` and `PCMA`", "default `PCMU` or `PCMA`",
 ])
 def test_stated_value_that_isnt_the_default_fails(stated):
     assert _bad(PCMU, f"- `codec` string, {stated}\n") == [("connect.codec", "PCMU")], stated
@@ -1320,6 +1320,68 @@ def test_bracketed_list_default_passes(stated):
 ])
 def test_list_default_must_be_the_same_bracketed_list(stated):
     assert _bad(CODEC_LIST, f"- `codecs` array, {stated}\n"), stated
+
+
+# Review of 9755e42
+
+REALTIME = ("**`connect.realtime`** `boolean` — default: false\n\n"
+            "**`parallel[].realtime`** `boolean` — default: false\n")
+
+
+@pytest.mark.parametrize("flipped", [0, 1])
+def test_every_own_line_that_states_a_default_must_be_right(flipped):
+    lines = ["- `realtime` boolean, default false — realtime mode", "- `parallel[]` stream destinations",
+             "  - `realtime` boolean, default false — as single-stream"]
+    lines[2 * flipped] = lines[2 * flipped].replace("default false", "default true")
+    assert _bad(REALTIME, "\n".join(lines) + "\n")
+
+
+def test_own_line_without_a_default_is_not_checked():
+    source = "- `user` (string, optional, default: *)\n"
+    assert not _bad(source, "## Create\n\n- `user` string, default `*` — user part\n\n## Update\n\n- `user` string — user part\n")
+
+
+@pytest.mark.parametrize("restated, bad", [("(default 60)", False), ("(default 30)", True)])
+def test_default_restated_after_a_field_mention_is_checked(restated, bad):
+    condensed = f"- `timeout` int, default 60\n\nSame as Single mode for `answer_on_bridge`, `timeout` {restated}, `from`.\n"
+    assert bool(_bad(SIXTY, condensed)) == bad
+
+
+@pytest.mark.parametrize("source, stated", [
+    (SIXTY, "default `60` (seconds)"), (PCMU, "default `PCMU` — codec"),
+    (CODEC_LIST, "default [PCMU, PCMA], the codecs"),
+    ("**`x.t`** `string` — default: `60 seconds`\n", "default `60 seconds`"),
+    ("**`x.t`** `string` — default: `60 seconds`\n", "default 60"),
+    ("**`x.t`** `string` — default: tone\n", "default tone"),
+    ("**`x.t`** `string` — default: isolated\n", "defaults to isolated"),
+])
+def test_whole_value_followed_by_an_end_marker_passes(source, stated):
+    leaf = source.split("`")[1].split(".")[-1].replace("[]", "")
+    assert not _bad(source, f"- `{leaf}` x, {stated}\n"), stated
+
+
+@pytest.mark.parametrize("source, stated", [
+    (SIXTY, "default `60` seconds"), (SIXTY, "default `60 | 120`"), (SIXTY, "default `60 or 120`"),
+    (CODEC_LIST, "default [PCMU, PCMA] or [PCMA]"),
+])
+def test_whole_value_with_more_after_it_fails(source, stated):
+    leaf = source.split("`")[1].split(".")[-1]
+    assert _bad(source, f"- `{leaf}` x, {stated}\n"), stated
+
+
+def test_wrong_value_on_an_own_line_is_checked_even_if_another_line_is_right():
+    assert _bad(PCMU, "- `codec` string, default PCMA codec\n\nSee `codec` (default PCMU).\n")
+
+
+def test_description_after_a_mention_is_not_a_value():
+    condensed = "- `timeout` int, default 60\n\nSame as Single for `timeout` (default inherited from Single mode).\n"
+    assert not _bad(SIXTY, condensed)
+
+
+def test_heading_scoped_property_checks_its_own_line_first():
+    source = "## Options\n\n**`enabled`** `boolean` — default: false\n"
+    condensed = "- `enabled` boolean, default true\n\nWhen `enabled` is on, `strict` (default false) applies.\n"
+    assert _bad(source, condensed)
 
 
 if __name__ == "__main__":
