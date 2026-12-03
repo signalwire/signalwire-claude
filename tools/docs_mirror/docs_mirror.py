@@ -1,7 +1,7 @@
 #!/usr/bin/env -S uv run --script
 # /// script
 # requires-python = ">=3.11"
-# dependencies = []
+# dependencies = ["markdown-it-py>=3"]
 # ///
 """Mechanical half of the docs mirror: fetch, hash, coverage check, freshness stamp.
 
@@ -32,34 +32,26 @@ import urllib.error
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
+from functools import cached_property
 from datetime import date
 from pathlib import Path
 from urllib.parse import unquote, urlparse
 
+from markdown_it import MarkdownIt
+from markdown_it.tree import SyntaxTreeNode
+
 BOILERPLATE = re.compile(r"^> (This page is for|Fetch clean Markdown)\b.*\n?", re.M)
-FENCE = re.compile(r"^\s*(`{3,}|~{3,})")
-# Anchored so a bold code span mentioned mid-sentence is not taken for a property.
-SWML_PROP = re.compile(r"^\s*(?:[-*]\s+)?\*\*`([^`]+)`\*\*\s+`[^`]+`(.*)$", re.M)
-REST_FIELD = re.compile(r"^\s*[-*]\s+`([A-Za-z_][^`\s]*)`\s+\(([^)\n]*)\)?", re.M)
+# Phrases inside one line of text. Markdown structure (lists, fences, tables, code, bold)
+# comes from the parser, not from these.
 VALUE_TRIGGER = re.compile(
     r"\b(allowed|possible|supported|valid)\b[^`]*?\b(values?|names?|codecs?)\b", re.I
 )
-BULLET_VALUE = re.compile(r"^\s*[-*]\s+`([^`]+)`")
-DESCRIBED_VALUE = re.compile(r"^\s*[-*]\s+`([^`]+)`[ \t]+[—–:-][ \t]", re.M)
-TABLE_ROW = re.compile(r"^\|.*\|\s*$")
-TABLE_SEPARATOR = re.compile(r"^\|[\s:|-]+\|\s*$")
-CODE_CELL = re.compile(r"^`([^`]+)`$")
-BOLD_VARIABLE = re.compile(r"\*\*([a-z][a-z0-9_]*):\*\*", re.M)
 CODE_SPAN = re.compile(r"`([^`]+)`")
-ENDPOINT = re.compile(r"^(GET|POST|PUT|PATCH|DELETE)\s+(\S+)", re.M)
-STATUS = re.compile(r"^#{2,4}\s+([1-5]\d\d)\b", re.M)
-DEFAULT = re.compile(r"\bdefault:\**\s*(.+)$", re.I)
-DEFAULT_LINE = re.compile(r"^\*\*Default:\*\*\s*(.+)$")
-# A condensed line that states a default. Looser than the two above: condensed files
-# write "default 60" or "(default: 60)" in free form.
+ENDPOINT = re.compile(r"^(GET|POST|PUT|PATCH|DELETE)\s+(\S+)")
+STATUS = re.compile(r"^([1-5]\d\d)\b")
+DEFAULT = re.compile(r"\bdefault:\s*(.+)$", re.I)
+# A condensed line that states a default, in free form: "default 60" or "(default: 60)".
 STATES_DEFAULT = re.compile(r"\bdefaults?\b", re.I)
-# The code span a condensed line starts with: the name of the property the line describes.
-OWN_NAME = re.compile(r"^\s*(?:[-*]\s+)?`([^`]+)`")
 FRESHNESS = re.compile(r"(verified against live docs: )(\d{4}-\d{2}-\d{2}|never)")
 # Where a plain default ends: a comma or period followed by a space, a semicolon, an opening
 # parenthesis, or a spaced dash. A comma inside a token (spell,number or 1,000) doesn't end it.
@@ -73,42 +65,196 @@ LIST_FILES = [Path(__file__).parent / "pages.txt", Path(__file__).parent / "watc
 RETRY_DELAY = 2  # seconds before the one retry of a page that failed to load
 # HTTPError and URLError are OSErrors too, as is a timeout.
 TRANSIENT_ERRORS = (OSError, http.client.HTTPException, UnicodeDecodeError)
+MARKDOWN = MarkdownIt("commonmark").enable("table")
+HTML_TAG = re.compile(r"<!--.*?-->|</?[A-Za-z][^>]*>", re.S)
 
 
 def strip_boilerplate(md: str) -> str:
     return BOILERPLATE.sub("", md).lstrip("\n")
 
 
-def _lines(text: str):
-    """(kind, line) for each line: "fence" for a fence delimiter, "code" inside a fenced
-    block, "prose" otherwise. A fence closes only on a fence at least as long as the one
-    that opened it, of the same character (``` or ~~~), so a ```` block can wrap ``` blocks.
-    A line with more backticks after the opening run (```js```) is inline code, not a fence,
-    and a fence that never closes leaves the rest of the text as prose."""
-    opener, block = "", []
-    for line in text.splitlines():
-        fence = FENCE.match(line)
-        run = fence.group(1) if fence else ""
-        if not opener and fence and "`" not in line[fence.end():]:
-            opener, block = run, [line]
-        elif opener and run[:1] == opener[0] and len(run) >= len(opener) and not line.strip().strip(run[0]):
-            yield "fence", block[0]
-            yield from (("code", l) for l in block[1:])
-            yield "fence", line
-            opener, block = "", []
-        elif opener:
-            block.append(line)
+@dataclass(frozen=True)
+class Token:
+    kind: str  # "text" or "code"
+    content: str
+    bold: bool = False
+
+    @property
+    def rendered(self) -> str:
+        return f"`{self.content}`" if self.kind == "code" else self.content
+
+    @property
+    def solid(self) -> bool:
+        return self.kind == "code" or bool(self.content.strip())
+
+
+@dataclass(frozen=True)
+class Line:
+    """One line of a page's prose: a heading, a paragraph split at its line breaks, or a table
+    row. Fenced and indented code and rules produce no lines; HTML tags are dropped and what
+    they wrap is read."""
+    tokens: tuple[Token, ...]
+    kind: str = "text"  # "heading", "text", or "row"
+    level: int = 0  # heading level
+    item_first: bool = False  # the first line of a bullet list item
+    parents: tuple[str, ...] = ()  # names of the enclosing list items
+    followed_by: tuple[str, ...] = ()  # names of the items of a list right after this line
+    cells: tuple[tuple[Token, ...], ...] = ()  # a table row's cells
+    header: tuple[str, ...] = ()  # a table row's column headers, lowercased
+
+    @cached_property
+    def text(self) -> str:
+        return "".join(t.rendered for t in self.tokens)
+
+    @cached_property
+    def codes(self) -> list[str]:
+        return [t.content for t in self.tokens if t.kind == "code"]
+
+    @cached_property
+    def solid(self) -> list[Token]:
+        """The tokens that aren't blank text."""
+        return [t for t in self.tokens if t.solid]
+
+    @cached_property
+    def lead(self) -> Token | None:
+        """The code the line starts with, which names what the line describes."""
+        return self.solid[0] if self.solid and self.solid[0].kind == "code" else None
+
+    def rest(self, n: int) -> tuple[Token, ...]:
+        """The tokens after the line's first `n` solid ones."""
+        seen = 0
+        for i, t in enumerate(self.tokens):
+            if seen == n:
+                return self.tokens[i:]
+            seen += t.solid
+        return ()
+
+    def after(self, n: int) -> str:
+        """The text after the line's first `n` solid tokens."""
+        return "".join(t.rendered for t in self.rest(n))
+
+    def codes_after(self, offset: int) -> list[str]:
+        """Code in the line from character `offset` of `text` on."""
+        out, pos = [], 0
+        for t in self.tokens:
+            if t.kind == "code" and pos >= offset:
+                out.append(t.content)
+            pos += len(t.rendered)
+        return out
+
+    @cached_property
+    def path(self) -> str | None:
+        """The property the line describes, with its list parents: `connect.timeout`."""
+        return ".".join(map(_path, (*self.parents, self.lead.content))) if self.lead else None
+
+    @cached_property
+    def spans(self) -> list[str]:
+        return [p for c in self.codes if (p := _path(c))]  # `[]` alone names nothing
+
+
+def _tokens(inline: SyntaxTreeNode, bold: bool = False) -> list[Token | None]:
+    """An inline node's text and code, with None at each line break."""
+    out: list[Token | None] = []
+    for node in inline.children:
+        if node.type in ("text", "html_inline"):
+            out.append(Token("text", node.content, bold))
+        elif node.type == "code_inline":
+            out.append(Token("code", node.content, bold))
+        elif node.type in ("softbreak", "hardbreak"):
+            out.append(None)
+        else:  # strong, em, link, image, ...
+            out += _tokens(node, bold or node.type == "strong")
+    return out
+
+
+def _split(inline: SyntaxTreeNode) -> list[tuple[Token, ...]]:
+    lines: list[list[Token]] = [[]]
+    for t in _tokens(inline):
+        if t is None:
+            lines.append([])
         else:
-            yield "prose", line
-    yield from (("prose", l) for l in block)
+            lines[-1].append(t)
+    return [tuple(l) for l in lines if l]
 
 
-def _prose(md: str) -> str:
-    return "\n".join(line for kind, line in _lines(strip_boilerplate(md)) if kind == "prose")
+def _item_name(item: SyntaxTreeNode) -> str | None:
+    first = item.children[0] if item.children else None
+    lines = _split(first.children[0]) if first is not None and first.type == "paragraph" else []
+    lead = Line(lines[0]).lead if lines else None
+    return lead.content if lead else None
+
+
+def _fence_closed(fence: SyntaxTreeNode) -> bool:
+    """CommonMark runs a fence nothing closes to the end of the page, so a truncated page or a
+    typo would hide everything after it. Such a fence is read as prose instead. A closed fence
+    spans its content plus the opening and closing lines; an unclosed one, no closing line."""
+    return fence.map[1] - fence.map[0] == len(fence.content.splitlines()) + 2
+
+
+def _walk(node: SyntaxTreeNode, parents: tuple[str, ...], item: str | None = None, bullet: bool = False):
+    """Lines under a block node. `item` is the name of the list item `node` is, if it is one:
+    its first line is described with `parents`, everything after with the item's name added.
+    `bullet` is set for an item of a bullet (not numbered) list."""
+    inner = (*parents, item) if item else parents
+    for i, child in enumerate(node.children):
+        if child.type == "heading" and child.markup in ("-", "="):
+            # A line directly above a --- rule parses as a heading; in these docs it's a
+            # property line, not a title.
+            yield from (Line(tokens, parents=inner) for tokens in _split(child.children[0]))
+        elif child.type == "heading":
+            for tokens in _split(child.children[0]):
+                yield Line(tokens, kind="heading", level=int(child.tag[1]))
+        elif child.type == "paragraph":
+            after = node.children[i + 1] if i + 1 < len(node.children) else None
+            followed = tuple(n for it in after.children if (n := _item_name(it))) \
+                if after is not None and after.type in ("bullet_list", "ordered_list") else ()
+            lines = _split(child.children[0])
+            for j, tokens in enumerate(lines):
+                first = node.type == "list_item" and i == 0 and j == 0
+                yield Line(tokens, item_first=first and bullet, parents=parents if first else inner,
+                           followed_by=followed if j == len(lines) - 1 else ())
+        elif child.type in ("bullet_list", "ordered_list"):
+            for list_item in child.children:
+                yield from _walk(list_item, inner, _item_name(list_item), child.type == "bullet_list")
+        elif child.type == "blockquote":
+            yield from _walk(child, inner)
+        elif child.type == "table":
+            yield from _table(child)
+        elif child.type == "fence" and child.map and not _fence_closed(child):
+            yield from _lines(child.content, inner)
+        elif child.type == "html_block":  # <Note>, <div>, ...: read what the tags wrap
+            yield from _lines(HTML_TAG.sub("", child.content), inner)
+        # a closed fence, code_block, hr: nothing to read
+
+
+def _table(table: SyntaxTreeNode):
+    """One line per body row, its cells joined with " | " so phrases and defaults in any cell
+    are read with the rest of the row."""
+    header: tuple[str, ...] = ()
+    for section in table.children:
+        for row in section.children:
+            cells = tuple(tuple(t for t in _tokens(c.children[0]) if t) if c.children else () for c in row.children)
+            if section.type == "thead":
+                header = tuple(Line(c).text.strip("`* ").lower() for c in cells)
+                continue
+            joined = [t for j, cell in enumerate(cells) for t in ((Token("text", " | "),) if j else ()) + cell]
+            yield Line(tuple(joined), kind="row", cells=cells, header=header)
+
+
+def _lines(md: str, parents: tuple[str, ...] = ()) -> list[Line]:
+    return list(_walk(SyntaxTreeNode(MARKDOWN.parse(md)), parents))
+
+
+def page_lines(md: str) -> list[Line]:
+    return _lines(strip_boilerplate(md))
 
 
 def _leaf(name: str) -> str:
     return name.split(".")[-1].replace("[]", "")
+
+
+def _path(name: str) -> str:
+    return name.replace("[]", "")
 
 
 def _value(token: str) -> str | None:
@@ -127,57 +273,66 @@ def _values(tokens) -> set[str]:
     return {v for t in tokens if (v := _value(t))}
 
 
-def _table_cells(text: str) -> list[str]:
-    """Table cells that are a single code span, except in a column headed Type."""
-    cells, skip, in_table = [], set(), False
-    lines = text.splitlines()
-    for i, line in enumerate(lines):
-        if not TABLE_ROW.match(line):
-            in_table = False
-            continue
-        if TABLE_SEPARATOR.match(line):
-            continue
-        row = [c.strip() for c in line.strip().strip("|").split("|")]
-        if not in_table:
-            in_table = True
-            if i + 1 < len(lines) and TABLE_SEPARATOR.match(lines[i + 1]):  # a header row
-                skip = {j for j, c in enumerate(row) if c.strip("`*").lower() == "type"}
-                continue
-            skip = set()
-        cells += [m.group(1) for j, c in enumerate(row) if j not in skip and (m := CODE_CELL.match(c))]
-    return cells
+def _property(line: Line) -> tuple[str, str] | None:
+    """(name, the text that describes it) for a line that documents a property:
+    a SWML property (**`connect.timeout`** `integer` — default: 60) or a REST field
+    (- `volume` (double, optional, default: 0) — ...), whose details are in the parentheses."""
+    lead, solid = line.lead, line.solid
+    if not lead or line.kind != "text":
+        return None
+    if lead.bold and len(solid) > 1 and solid[1].kind == "code" and not solid[1].bold:
+        return lead.content, line.after(2)
+    rest = line.rest(1)
+    if not (line.item_first and not lead.bold and re.match(r"[A-Za-z_]", lead.content)
+            and rest and rest[0].kind == "text" and rest[0].content.lstrip().startswith("(")):
+        return None
+    details = []  # the tokens up to the closing parenthesis
+    for i, t in enumerate(rest):
+        content = t.rendered.lstrip()[1:] if i == 0 else t.rendered
+        if t.kind == "text" and ")" in content:
+            details.append(content.split(")", 1)[0])
+            break
+        details.append(content)
+    return lead.content, "".join(details)
 
 
-def extract_identifiers(md: str) -> dict[str, set[str]]:
-    text = _prose(md)
-    fields = {_leaf(m.group(1)) for m in SWML_PROP.finditer(text)}
-    fields |= {_leaf(m.group(1)) for m in REST_FIELD.finditer(text)}
-    fields |= set(BOLD_VARIABLE.findall(text))
+def _described_value(line: Line) -> str | None:
+    """`x` in a list item `- `x` — what x means`."""
+    lead, rest = line.lead, line.rest(1)
+    if line.item_first and lead and not lead.bold and rest and rest[0].kind == "text" \
+            and re.match(r"[ \t]+[—–:-][ \t]", rest[0].content):
+        return lead.content
+    return None
 
+
+def extract_identifiers(md: str | list[Line]) -> dict[str, set[str]]:
+    """Fields, allowed values, endpoints and status codes on a page (markdown, or its lines)."""
+    fields: set[str] = set()
     values: set[str] = set()
-    lines = text.splitlines()
-    for i, line in enumerate(lines):
-        trigger = VALUE_TRIGGER.search(line)
-        if not trigger:
+    endpoints: set[str] = set()
+    status: set[str] = set()
+    for line in page_lines(md) if isinstance(md, str) else md:
+        if line.kind == "heading":
+            if line.level in (2, 3, 4) and (code := STATUS.match(line.text)):
+                status.add(code.group(1))
             continue
-        values |= _values(CODE_SPAN.findall(line[trigger.end():]))
-        if line.rstrip().endswith(":"):
-            for following in lines[i + 1:]:
-                if not following.strip():
-                    continue
-                bullet = BULLET_VALUE.match(following)
-                if not bullet:
-                    break
-                values |= _values([bullet.group(1)])
-
-    values |= _values(DESCRIBED_VALUE.findall(text) + _table_cells(text))
-
-    endpoints = {
-        f"{verb} {unquote(urlparse(url).path)}"
-        for verb, url in ENDPOINT.findall(text)
-        if url.startswith("http")
-    }
-    status = set(STATUS.findall(text))
+        if line.kind == "row":  # a cell that is one code span, outside the Type column
+            for j, cell in enumerate(map(Line, line.cells)):
+                column = line.header[j] if j < len(line.header) else ""
+                if column != "type" and cell.lead and len(cell.solid) == 1:
+                    values |= _values([cell.lead.content])
+        if prop := _property(line):
+            fields.add(_leaf(prop[0]))
+        fields |= {t.content.strip()[:-1] for t in line.tokens
+                   if t.bold and t.kind == "text" and re.fullmatch(r"\s*[a-z][a-z0-9_]*:\s*", t.content)}
+        if trigger := VALUE_TRIGGER.search(line.text):
+            values |= _values(line.codes_after(trigger.end()))
+            if line.text.rstrip().endswith(":"):
+                values |= _values(line.followed_by)
+        if described := _described_value(line):
+            values |= _values([described])
+        if (endpoint := ENDPOINT.match(line.text)) and endpoint.group(2).startswith("http"):
+            endpoints.add(f"{endpoint.group(1)} {unquote(urlparse(endpoint.group(2)).path)}")
     return {"fields": fields, "values": values, "endpoints": endpoints, "status": status}
 
 
@@ -203,27 +358,31 @@ def _concrete_default(text: str) -> str | None:
     return None
 
 
-def _path(name: str) -> str:
-    return name.replace("[]", "")
-
-
 NEXT_ATTRIBUTE = re.compile(r",\s*(?=[\w ]+:)")
 
 
-def extract_defaults(md: str) -> list[tuple[str, str]]:
-    """(property path, concrete default) pairs. Descriptive defaults are skipped."""
+def extract_defaults(md: str | list[Line]) -> list[tuple[str, str]]:
+    """(property path, concrete default) pairs. Descriptive defaults are skipped.
+
+    A default is read from the property's own line, or from a `**Default:** …` line
+    under it."""
     out = []
     current = None
-    for line in _prose(md).splitlines():
-        if line.startswith("#"):
+    for line in page_lines(md) if isinstance(md, str) else md:
+        if line.kind == "heading":
             current = None  # a heading ends the previous property's scope
-        if prop := SWML_PROP.match(line) or REST_FIELD.match(line):
-            current = _path(prop.group(1))
-            d = DEFAULT.search(prop.group(2))
+            continue
+        solid = line.solid
+        if prop := _property(line):
+            current = _path(prop[0])
+            stated = (d := DEFAULT.search(prop[1])) and d.group(1)
+        elif current and solid and solid[0].bold and solid[0].kind == "text" \
+                and solid[0].content.strip().lower() == "default:":
+            stated = line.after(1).strip()
         else:
-            d = DEFAULT_LINE.match(line.strip()) if current else None
+            stated = None
         # A REST field's parentheses can go on after the default: "default: 50, max: 100".
-        value = _concrete_default(NEXT_ATTRIBUTE.split(d.group(1), maxsplit=1)[0]) if d else None
+        value = _concrete_default(NEXT_ATTRIBUTE.split(stated, maxsplit=1)[0]) if stated else None
         if value:
             out.append((current, value))
     return out
@@ -246,37 +405,13 @@ def _endpoint(token: str) -> re.Pattern:
     return re.compile(rf"(?<![\w\-]){verb}\s+(?:https?://[^\s/]+)?{re.escape(path)}(?![\w\-/{{])")
 
 
-@dataclass
-class CondensedLine:
-    text: str
-    spans: list[str]  # inline code spans, `[]` removed; empty for lines in a fenced block
-    path: str | None  # the property the line describes, with its indented parents: connect.timeout
-
-
-def _condensed_lines(text: str) -> list[CondensedLine]:
-    out, parents = [], []  # parents: (indent, name) of the enclosing bullets
-    for kind, line in _lines(text):
-        if kind != "prose":
-            out.append(CondensedLine(line, [], None))
-            continue
-        if line.startswith("#"):
-            parents = []
-        path = None
-        if m := OWN_NAME.match(line):
-            indent = len(line) - len(line.lstrip())
-            parents = [p for p in parents if p[0] < indent] + [(indent, _path(m.group(1)))]
-            path = ".".join(name for _, name in parents)
-        out.append(CondensedLine(line, CODE_SPAN.findall(_path(line)), path))
-    return out
-
-
 def _is_suffix(short: str, path: str) -> bool:
     """`short` names `path` by its last segments: `timeout` and `parallel.timeout` name
     `connect.parallel.timeout`; `b.id` doesn't name `a.id`."""
     return path == short or path.endswith("." + short)
 
 
-def _default_holders(path: str, lines: list[CondensedLine]) -> list[str]:
+def _default_holders(path: str, lines: list[Line]) -> list[str]:
     """Lines that describe the property or mention it by a trailing part of its path.
     Narrowed, in order of preference, to the lines that describe it and state a default,
     then any that describe it, then any that state a default, so a cross-reference can't
@@ -320,22 +455,24 @@ def coverage(sources: list[str], condensed: str, names: list[str] | None = None)
     defaults: set[tuple[str, str]] = set()
     report = Coverage()
     for name, src in zip(names, sources, strict=True):
-        ids, src_defaults = extract_identifiers(src), extract_defaults(src)
+        src_lines = page_lines(src)
+        ids, src_defaults = extract_identifiers(src_lines), extract_defaults(src_lines)
         if not any(ids.values()) and not src_defaults:
             report.unchecked.append(name)
         for k, v in ids.items():
             wanted[k] |= v
         defaults |= set(src_defaults)
 
-    lines = _condensed_lines(condensed)
+    lines = page_lines(condensed)
     spans = [s for l in lines for s in l.spans]
+    prose = strip_boilerplate(condensed)  # endpoints and status codes count anywhere, examples too
     for kind, tokens in wanted.items():
         if kind in ("fields", "values"):
             report.missing[kind] = {t for t in tokens if not any(map(_word(t).search, spans))}
         elif kind == "endpoints":
-            report.missing[kind] = {t for t in tokens if not _endpoint(t).search(condensed)}
+            report.missing[kind] = {t for t in tokens if not _endpoint(t).search(prose)}
         else:
-            report.missing[kind] = {t for t in tokens if not _word(t).search(condensed)}
+            report.missing[kind] = {t for t in tokens if not _word(t).search(prose)}
 
     for name, value in sorted(defaults):
         holders = _default_holders(name, lines)

@@ -1,7 +1,7 @@
 #!/usr/bin/env -S uv run --script
 # /// script
 # requires-python = ">=3.11"
-# dependencies = ["pytest"]
+# dependencies = ["pytest", "markdown-it-py>=3"]
 # ///
 import io
 import json
@@ -740,7 +740,8 @@ def test_local_path_rejects_unsafe_or_ambiguous_urls(url):
 
 def test_longer_fence_wraps_shorter_fences():
     text = "````md\n```yaml\nfoo: 1\n```\n````\n`bar`"
-    assert [kind for kind, _ in dm._lines(text)] == ["fence", "code", "code", "code", "fence", "prose"]
+    assert dm.page_lines(text)[0].codes == ["bar"]
+    assert dm.extract_identifiers("````md\n```yaml\n**`x`** `int`\n```\n````\n")["fields"] == set()
 
 
 def test_unclosed_rest_parenthesis_does_not_hide_the_next_field():
@@ -753,8 +754,11 @@ def test_inline_triple_backtick_span_does_not_open_a_fence():
     assert dm.extract_defaults(page) == [("x", "5")]
 
 
-def test_unclosed_fence_leaves_the_rest_as_prose():
-    page = "```yaml\nfoo: 1\n\n**`x`** `int` — default: 5\n"
+@pytest.mark.parametrize("page", [
+    "```yaml\nfoo: 1\n\n**`x`** `int` — default: 5\n",
+    "```yaml\n**`x`** `int` — default: 5",  # no newline at the end of the page
+])
+def test_unclosed_fence_leaves_the_rest_as_prose(page):
     assert dm.extract_defaults(page) == [("x", "5")]
 
 
@@ -936,6 +940,40 @@ def test_pilot_condensed_pages_pass_coverage(condensed, sources):
     assert sources
     report = dm.coverage([s.read_text() for s in sources], condensed.read_text(), [str(s) for s in sources])
     assert report.ok, report.render()
+
+
+# Parser rewrite: forms the old line scanner read
+
+def test_phrases_inside_a_source_table_row_are_read():
+    page = "| Name | Type | Notes |\n|---|---|---|\n| `codec` | string | Allowed values: `PCMU`, `PCMA` |\n| **foo_bar:** x | y | z |\n"
+    ids = dm.extract_identifiers(page)
+    assert {"PCMU", "PCMA", "codec"} <= ids["values"]
+    assert "foo_bar" in ids["fields"]
+
+
+def test_content_inside_html_components_is_read():
+    ids = dm.extract_identifiers("<Note>\nAllowed values: `a`, `b`\n</Note>\n")
+    assert {"a", "b"} <= ids["values"]
+    page = "<div>\n**`x`** `int` — default: 5\n</div>\n"
+    assert "x" in dm.extract_identifiers(page)["fields"]
+    assert dm.extract_defaults(page) == [("x", "5")]
+
+
+def test_property_line_directly_above_a_rule_is_not_a_heading():
+    page = "**`x`** `int` — default: 5\n---\n"
+    assert "x" in dm.extract_identifiers(page)["fields"]
+    assert dm.extract_defaults(page) == [("x", "5")]
+
+
+def test_default_in_another_cell_of_a_condensed_table_row():
+    source = "**`timeout`** `int` — default: 60\n"
+    condensed = "| Name | Type | Default |\n|---|---|---|\n| `timeout` | int | default 60 |\n"
+    assert dm.coverage([source], condensed).ok, dm.coverage([source], condensed).render()
+
+
+def test_endpoint_in_a_condensed_fenced_block_counts():
+    source = "POST https://example.signalwire.com/api/a\n"
+    assert dm.coverage([source], "```\nPOST /api/a\n```\n").missing["endpoints"] == set()
 
 if __name__ == "__main__":
     sys.exit(pytest.main([__file__, "-q"]))
