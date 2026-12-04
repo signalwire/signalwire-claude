@@ -10,7 +10,7 @@ Four layers of control. Only the first one depends on the model cooperating:
 |-------|-----------|
 | Guidance | Prompts and tool descriptions. Probabilistic. |
 | Tool scope | Each step lists its own tools. A tool that is not offered cannot be called. |
-| Transition scope | `valid_steps` has three states: unset or null still offers `next_step` as `["next"]`; a non-empty list offers only those names; `[]` is deny-all and removes `next_step`. Leave `set_valid_contexts` unset so `change_context` is not offered (see [Gotchas](#gotchas)). These lists only constrain what the model is offered. A `change_step` or `change_context` action from a function can still jump to any existing step or context, and a gather `completion_action` can still move to any step. |
+| Transition scope | A step that omits `valid_steps` uses the context's list; when neither sets one, `next_step` is `["next"]`. A non-empty list offers only those names, matched without regard to case. `[]` removes `next_step` while the step is current. `next_step` isn't offered on the last step when `next` is the only choice, or while a gather question is being asked. A step that omits `valid_contexts` uses the context's list. An empty list, or neither the step nor the context setting one, does not offer `change_context` (see [Gotchas](#gotchas)). A `next_step` or `change_context` call that names something outside the list is refused. A `change_step` or `change_context` action from a function can still jump to any existing step or context, and a gather `completion_action` can still move to any step. `change_step` to the current step restarts it. |
 | Execution authority | The handler checks real state, then commits. The model can ask. Code decides. |
 
 When wording differs by mode, register a copy of the tool for each mode with `define_tool`, reusing the original's description and parameters, and list each copy only in its own step's `set_functions`. Don't have a tool read a mode flag in `global_data` (a mode flag can drift from the real context).
@@ -29,7 +29,7 @@ Keep truth in a system of record keyed by `call_id`. A confirm takes the revisio
 
 `params.static_greeting` speaks a fixed disclosure, word for word, before the model says anything, so a required disclosure doesn't depend on the prompt. Set `params.static_greeting_no_barge` when the caller must not talk over it. It can play more than once: see [Gotchas](#gotchas).
 
-`say()` is an action, so it finishes before the next action. Without `post_process`, actions run immediately, so a notice left to the model can be cut off: `say()` first. With `post_process=True`, let the model speak. Use one, not both. `connect(final=True)` runs inline when the call is not from RELAY.
+`say()` is an action, so it finishes before the next action. The caller can interrupt it. The model receives the text as its own words, right after the function result: in full when it played, cut where the caller stopped hearing it, or `…` when it never played. The `response` doesn't need to repeat it. Words the caller said before the `say` began are placed before it. On realtime models, the model speaks the text itself. Without `post_process`, actions run immediately, so a notice left to the model can be cut off: `say()` first. With `post_process=True`, let the model speak. Use one, not both. `connect(final=True)` runs inline when the call is not from RELAY.
 
 ```python
 return (
@@ -588,6 +588,6 @@ def book_slot(self, args, raw_data):
 Some of these behaviors are not on the docs site.
 
 - **`static_greeting` repeats until the caller speaks.** It plays again on every turn, attention timeouts included, until the caller first says something, so a required disclosure can play more than once.
-- **Leave `valid_contexts` unset to keep the model in the current context.** In SWML that means no `valid_contexts` key; in the SDK, don't call `set_valid_contexts`.
+- **An empty `valid_contexts` list, or none on the step and its context, does not offer `change_context`.** A step that omits its own list uses the context's. In SWML that means no `valid_contexts` key; in the SDK, don't call `set_valid_contexts`.
 - **A filler covers only the moment the tool is called.** For the wait, loop `wait_file` with `wait_file_loops=-1`, which plays until the function returns. Without `wait_file_loops` the file plays once. A wait script (a nested list inside the per-language filler array) speaks its phrases one at a time across the wait. It won't talk over an open `wait_file`, and realtime agents don't support wait scripts.
 - **SWAIG webhooks time out at 120 seconds.** A function that runs longer returns an error, and its `set_global_data` is lost.
