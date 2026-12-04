@@ -6,21 +6,23 @@ Build conversational AI agents for phone calls using SignalWire's AI platform. T
 
 ## Quick Navigation
 
-**New to Voice AI? Start here:**
-- [AI Architecture Options](#ai-architecture-options) - Choose your approach
-- [SWML AI Basics](#swml-ai-basics) - Simplest declarative AI
-- [Example: Complete Drive-Thru Agent](#example-complete-drive-thru-agent) - Full working example
-
-**Building with Python SDK? Go to:**
-- [AI Agent SDK Basics](ai-agent-sdk-basics.md) - Installation and fundamentals
-- [AI Agent Prompting](ai-agent-prompting.md) - Prompting best practices
-- [AI Agent Functions](ai-agent-functions.md) - SWAIG function patterns
-- [AI Agent Deployment](ai-agent-deployment.md) - Production deployment
-
-**Looking for specific topics:**
-- [SWAIG Functions](#swaig-signalwire-ai-gateway) - Add server-side functions to SWML AI
-- [AI Billing & Metering](#ai-billing--metering) - How AI runtime is charged, cost guardrails
-- [When to Pull Additional Documentation](#when-to-pull-additional-documentation) - Reference guide
+| What you're doing | Read |
+|-------------------|------|
+| Choosing between SWML AI, SWAIG functions, the Agents SDK, and the sidecar | [AI Architecture Options](#ai-architecture-options) |
+| Writing a simple agent in SWML | [SWML AI Basics](#swml-ai-basics), [Example: Complete Drive-Thru Agent](#example-complete-drive-thru-agent) |
+| Deciding what code enforces and what the prompt only guides | [Patterns](ai-agent-patterns.md) |
+| Writing the agent's prompt | [Prompting](ai-agent-prompting.md) |
+| Giving the agent server-side functions, or gating one | [SWAIG](#swaig-signalwire-ai-gateway), [Functions](ai-agent-functions.md) |
+| Building the agent with the Agents SDK | [SDK Basics](ai-agent-sdk-basics.md) |
+| Choosing the agent's voice | [Voice Selection](#voice-selection) |
+| The agent interrupts callers or leaves dead air | [Turn Taking](ai-agent-turn-taking.md) |
+| Coaching a human agent on a live call | [AI Sidecar](ai-sidecar.md) |
+| Reaching the agent by text | [AI Agent Chat](ai-agent-chat.md) |
+| Deploying the agent | [Deployment](ai-agent-deployment.md) |
+| Testing the agent | [Testing](ai-agent-testing.md) |
+| Securing the agent: signed requests, card payments, transfers | [Security](ai-agent-security.md) |
+| Seeing what the agent did on a call | [Debug Webhooks](ai-agent-debug-webhooks.md) |
+| Estimating or capping what an agent costs | [AI Billing & Metering](#ai-billing--metering) |
 
 ## AI Architecture Options
 
@@ -65,7 +67,7 @@ Real-time AI observer that watches a live call and coaches a human agent via cal
 
 ### Reaching an agent by text
 
-The same agent definition can be chatted with over text instead of voice, via a JSON-RPC endpoint. Billing is per turn rather than per minute.
+The same agent definition can be chatted with over text instead of voice, via a JSON-RPC endpoint, and it's billed differently.
 
 **→ Go to [AI Agent Chat](ai-agent-chat.md)**
 
@@ -129,7 +131,7 @@ On a millisecond parameter, a number is milliseconds and a duration is converted
 
 ### Voice Selection
 
-**Always declare the engine explicitly.** Voice specs take the form `<engine>.<voice>[:model]` — for example `elevenlabs.mark:eleven_turbo_v2_5`. The engine part is what keeps your agent's voice stable. A voice that cannot be resolved is substituted and reported once per call as a `relay_script_voice_unresolved` warning (`calling.script.warning`); the document keeps running.
+Voice specs take the form `<engine>.<voice>[:model]` — for example `elevenlabs.mark:eleven_turbo_v2_5`. The engine part is what keeps your agent's voice stable. A voice that cannot be resolved is substituted and reported once per call as a `relay_script_voice_unresolved` warning (`calling.script.warning`); the document keeps running.
 
 **Backup voices.** `ai.voice`, `languages[].voice`, `multilingual.languages[].voice`, and `fallback_voice` each take one voice string or an array of up to 8. The first voice speaks. When it fails to open, or fails during the call, the agent tries the rest of that array, then `fallback_voice`, then Cartesia Kurt (`cartesia.efa653e5-314d-46ca-9f90-70ac7d6ca71e`). Kurt is the last resort. ElevenLabs Mark speaks only when no voice is set. Put `elevenlabs.mark` in `fallback_voice` to try Mark before Kurt. A speaking field holds the voice plus up to 7 backups; `fallback_voice` holds up to 8. Further elements are dropped, and so is an element that is not a non-empty string. A string that holds a JSON array is read as that array. Only the first voice uses the entry's `model` and `params`. Name the engine on every element: an element after the first with no engine is Google Cloud when the name looks like a Google voice (`en-US-Neural2-C`), and ElevenLabs otherwise. A Google Cloud or Azure backup speaks the locale in its name; other backups speak the caller's language. A failed voice is not tried again, except Kurt, which is tried again on a fresh connection once the rest are used up. A voice that will not open is passed over at once. A streaming voice that goes silent mid-sentence is reopened once as the same voice without streaming. A voice that opens a reply's first sentence and sends no audio for 3 seconds is tried once more, then treated as failed. At each recovery the caller hears "Excuse me, I need to adjust something." (startup and most failures), "Sorry about that, let me get myself sorted out." (the engine fails while being sent text), or "One moment." (a streaming voice stalls). Each change fires a `calling.error` that names the failed voice and the voice that took over. The call ends with `voice_open_failed` when no voice opens, or `voice_unrecoverable` when voices keep failing without producing audio. That is after as many voice changes without audio as there are voices to try, plus one, and never fewer than 2. Audio from any voice resets that count. Text sent to a voice that failed before speaking it is not billed.
 
@@ -533,17 +535,14 @@ Without these, a stuck AI call meters until the 4-hour platform limit ends it.
 
 ### Prompting
 - Treat AI like a person, not a program
-- Use clear, natural language
-- Avoid over-prompting and "never" statements
-- Use the RISE-M framework (Role, Instructions, Steps, Expectations, Methods)
+- Say what the agent should do, not what it must never do; enforce the "never" in code ([Patterns](ai-agent-patterns.md#code-runs-the-agent))
+- Avoid over-prompting
 
 **→ Full guide: [AI Agent Prompting](ai-agent-prompting.md)**
 
 ### Functions
-- Use SWAIG functions for all data retrieval
-- Store sensitive data in metadata, not in prompts
-- Provide clear function descriptions
-- Use progressive knowledge building
+- Fetch data through SWAIG functions, not the prompt
+- Keep sensitive values out of the prompt: see [Gotchas](#gotchas)
 
 **→ Full guide: [AI Agent Functions](ai-agent-functions.md)**
 
@@ -620,6 +619,11 @@ Without these, a stuck AI call meters until the 4-hour platform limit ends it.
 
 **When looking for working code examples:**
 - [Working Examples](../reference/examples/) directory has 6 complete implementations
+
+## Gotchas
+
+- **Name the engine in every voice string.** The default voice, and the engine a bare voice name resolves against, have both changed. See [Voice Selection](#voice-selection).
+- **Keep sensitive values in `meta_data`.** Values a function stores with `set_meta_data` are sent only to functions that share its `meta_data_token`. `global_data` is sent with every function request and can be expanded into the prompt, so keep secrets out of it and out of the prompt.
 
 ## Next Steps
 
