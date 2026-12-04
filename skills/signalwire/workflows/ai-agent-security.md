@@ -101,6 +101,8 @@ Three related params in `ai.params`. Docs: `/docs/swml/reference/calling/ai/para
 | `auto_correct` | boolean | `false` | Cleans up the caller's transcription before the AI reads it — spoken numbers to digits, address and phone formatting, obvious mishearings — without changing meaning |
 | `enable_text_normalization` | **string** | `both` | Converts numbers, currency and dates between written and spoken forms, so the AI understands callers better and speaks more naturally |
 
+`params.text_normalization_show_heard` (default `false`) is separate. When the Deepgram recognizer formats the transcript, the model also reads the words as spoken after each span the formatting changed, for example `The order number is w7123456 (heard: w seven one two three four five six).` The annotation becomes part of the caller's turn text. Nothing is added for a span restored to its spoken words, a span that cannot be placed in the text, or a recognizer that does not format the transcript itself.
+
 **`redact_prompt` is a string, not a switch.** You describe what to redact in plain language — "credit card numbers, CVVs, social security numbers" — and the platform masks matching text with `----`.
 
 ```yaml
@@ -119,17 +121,21 @@ Both `redact_prompt` and `auto_correct` run on the [`utility_model`](voice-ai.md
 
 The name suggests more protection than it gives. **Redaction is applied to the record, not to the call.**
 
-| Masked | Not masked |
-|--------|------------|
-| Conversation text in completed-turn AI events | The live conversation — both parties hear the real content |
-| Webhook payloads | The model's input — the agent processes real words each turn |
-| Post-conversation call logs (`call_log`, `raw_call_log`) | Structured fields: entity values, tool results |
-| The call timeline | SWAIG handler arguments — your functions receive unmasked data |
-| | Audio recordings |
+| Masked as `----` | Left as said |
+|------------------|-------------|
+| Conversation text in completed-turn AI events and webhook payloads, and in `call_log`, `raw_call_log`, and `previous_contexts` | The live conversation — both parties hear the real content |
+| A caller turn that has no masked form of its own: redaction failed, it was merged into the previous turn, it did not wake the agent (`speak_when_spoken_to`, or while paused), or it was supplied rather than heard (`convo` user entries, a `user_prompt`). The whole turn is `----` in the call log and in what the post-conversation summary reads | The model's input — the agent processes real words each turn |
+| Recognizer detail on a caller turn: an `entity` value, and the raw and formatted text of each `itn_spans` item | A tool result's `original_result` |
+| Other speakers when `asr_speaker_affinity` is on, exported as `Speaker N said: ----` | SWAIG handler arguments — your functions receive unmasked data |
+| What the caller heard of each reply (`calling.ai.response_heard`) | Transparent barge-in events — they still carry the caller's words |
+| Content the agent marked sensitive in `calling.ai.manual_say` | A `say` action's text, the platform's own lines in `calling.ai.manual_say`, and audio recordings |
+| Timeline entries for a text transformation (transcription cleanup, text normalization, hearing hints, pronunciation): the caller's words | |
+
+With redaction on, `calling.ai.partial_result` is sent without its text, and `calling.ai.speech_detect` is not sent. With `params.debug` on, both are sent with their text. Turn entries on the call timeline use the same fields as that turn's call log entry.
 
 The docs are explicit that this is best-effort and AI-driven, that values can slip through, and that it is "a strong safeguard for your logs and integrations rather than a guarantee."
 
-**So do not use `redact_prompt` as your only control on a card number.** It keeps secrets out of your log pipeline and your webhook payloads. It does not keep them out of the model, out of your SWAIG endpoint, or off the recording. For payment data that must never reach the LLM, use the [`pay`](swml-methods.md#pay) method, which bypasses the model entirely.
+**So do not use `redact_prompt` as your only control on a card number.** It masks the recorded text and the recognizer's entity value. It does not keep the value out of the model, out of your SWAIG endpoint, out of a tool result's `original_result`, out of a transparent barge-in event, or off the recording. For payment data that must never reach the LLM, use the [`pay`](swml-methods.md#pay) method, which bypasses the model entirely.
 
 Caller content is also redacted from logs at visible log levels.
 

@@ -363,12 +363,14 @@ def set_params(self, params: dict) -> 'AgentBase'
 
 **Common Parameters:**
 
+Millisecond parameters also accept a duration string such as `"1.5s"` or `"20m"`. See [Duration values](../../workflows/voice-ai.md#duration-values).
+
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
-| `end_of_speech_timeout` | int | 700 | ms of audio silence to end turn — see [turn taking](../../workflows/ai-agent-turn-taking.md) |
+| `end_of_speech_timeout` | int \| str | 700 | ms of audio silence to end turn, or a duration string — see [turn taking](../../workflows/ai-agent-turn-taking.md) |
 | `enable_turn_detection` | str \| bool | `both` | `both`, `punct_only`, `acoustic_only`, `off`. `true` is `both`; `false` is `off`. Also accepted as `turn_detection` |
-| `attention_timeout` | int | 5000 | ms before attention prompt. `0` disables; otherwise `1000`–`600000`. A nonzero value below `end_of_speech_timeout` is raised to that plus 1000 ms |
-| `inactivity_timeout` | int | 600000 | ms before disconnect |
+| `attention_timeout` | int \| str | 5000 | ms before attention prompt, or a duration string. `0` disables; otherwise `1000`–`600000`. A nonzero value below `end_of_speech_timeout` is raised to that plus 1000 ms |
+| `inactivity_timeout` | int \| str | 600000 | ms before disconnect (10 minutes), or a duration string such as `"15m"`. `0` disables; otherwise `10000`–`3600000` |
 | `barge_match_string` | str | None | Regex for interruption triggers. Setting it turns `transparent_barge` off, even when that param is `true` |
 | `barge_min_words` | int | 0 | Words required before barge. `0` turns the count off. Allowed `0` or `1`–`99`; any other value is ignored |
 | `ai_volume` | int | 0 | Volume adjustment (-50 to 50 dB) |

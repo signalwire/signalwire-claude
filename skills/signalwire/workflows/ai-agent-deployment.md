@@ -430,17 +430,14 @@ For complete environment variable reference, see: [reference/deployment/environm
 
 ```yaml
 ai:
-  prompt: "Your instructions"
+  prompt:
+    text: "Your instructions"
+    model: gpt-4o-mini
   params:
-    ai_model: "gpt-4o-mini"
-    fallback_model: "gpt-4.0-mini"
-    max_retries: 3
+    rescue_model: gpt-4.1-mini
 ```
 
-**Current Architecture:**
-- Primary: the model in `ai_model`
-- Fallback: the model in `fallback_model`
-- Automatic failover in development
+A name that is not on the [supported list](voice-ai.md#models) runs as `gpt-4o-mini`, and the call gets a non-fatal `calling.error` with `model_substituted`. A provider rate-limit refusal is sent again at once to the same model on the next provider. A turn the agent's model cannot answer goes once to `params.rescue_model` (default `gpt-6-luna`), then the next turn returns to the agent's model. Set `rescue_model` to the agent's own model to turn that off. See [Models](voice-ai.md#models).
 
 ### 4. Health Checks
 

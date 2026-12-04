@@ -121,10 +121,13 @@ Each engine has its own page carrying its voice list, supported languages, and p
 | `mistral` | Mistral | `mistral` |
 | `openai` | OpenAI | `openai` |
 | `rime` | Rime | `rime` |
+| `heygen` | HeyGen | `heygen` |
 | `smallest` | Smallest.ai | `smallest` |
 | `speechify` | Speechify | `speechify` |
 
 **The Amazon identifier is `amazon`, not `polly`.**
+
+HeyGen voices are `heygen.<voice>` with an optional model. The model is `heygen-voice-1-turbo` (the default, lower latency) or `heygen-voice-1` (higher latency, especially on short phrases). Model ids match exactly; any other id uses the default. The model comes from the voice string's `:<model>` suffix, otherwise from `params.heygen_model`. Public voices are English, named by the first word of the HeyGen name, in any case. A voice can also be a 32-character lowercase hexadecimal HeyGen voice id. Any other voice, or no voice, speaks as `nadine`. `params.heygen_stream_first` defaults to `true` (each reply's first sentence streams). `params.heygen_key` is optional; without it the platform's key is used. A key may contain only letters, digits, `-`, `_`, and `.`, and a key with other characters does not open. It needs HeyGen's `voices:write` scope. On a `languages` or `multilingual.languages` entry, `params.expressiveness_boost` is `0` to `1` (HeyGen suggests `0.5` to keep a voice's character). A string that holds only a number is accepted. A value out of range, or not a number, is not sent, and HeyGen's default of `1` applies. `auto_speed` has no effect on HeyGen's public voices. Fetch `/docs/platform/voice/tts/heygen` for the voice names.
 
 ### Renames and Deprecations
 
@@ -411,13 +414,7 @@ agent.set_prompt_llm_params(
 )
 ```
 
-**Available Models:**
-- `gpt-4o-mini` (default)
-- `gpt-4.1-mini`
-- `gpt-4.1-nano`
-- `nova-micro` (Amazon)
-- `nova-lite` (Amazon)
-- `qwen3-235b-A22b-instruct`
+**Available Models:** `gpt-4o-mini` (default), `gpt-4.1-mini`, `gpt-5-mini`, `gpt-5-nano`, `gpt-5.4-mini`, `gpt-5.4-nano`, `gpt-5.6-luna`, `gpt-6-luna`, `gpt-oss-120b`, `gpt-oss-20b`. Any other name, including `gpt-4.1-nano`, runs as `gpt-4o-mini`. `reasoning_effort`, `verbosity`, `model@provider`, and `rescue_model` are in [Models](../../workflows/voice-ai.md#models).
 
 ### set_post_prompt_llm_params()
 
