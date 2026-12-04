@@ -1,6 +1,6 @@
 # Installing the SignalWire Plugin
 
-The plugin works in claude.ai chat (web, desktop, and mobile), in Cowork, and in Claude Code. Install it once per place you use Claude: installs on your claude.ai account also show up in Claude Code, but a Claude Code install from the command line stays on that machine.
+The plugin works in claude.ai chat (web, desktop, and mobile), in Cowork, and in Claude Code. Install it once per place you use Claude: installs on your claude.ai account also show up in Claude Code (v2.1.273 or later) in terminal sessions where you sign in with your claude.ai account, but a Claude Code install from the command line stays on that machine.
 
 ## claude.ai and Cowork
 
@@ -50,7 +50,7 @@ To check it, ask Claude to run the SignalWire MCP server's `health` tool. A work
 
 ## Updating
 
-In Claude Code, a marketplace install updates itself. Once a day the plugin checks its marketplace and installs a newer version if one has been published, which takes effect the next time you start Claude Code. It tells you the first time it runs and again whenever it updates itself.
+In claude.ai and Cowork, select **Check for updates** to pull the latest version from a marketplace you added; for a marketplace you added yourself from github.com, you can also turn on **Sync automatically**. In Claude Code, a marketplace install updates itself. Once a day the plugin checks its marketplace and installs a newer version if one has been published, which takes effect the next time you start Claude Code. It tells you the first time it runs and again whenever it updates itself.
 
 To turn that off, set `SKILL_AUTO_UPDATE=0` in the environment Claude Code starts with, or create an empty `~/.claude/plugins/.no-auto-update` file. To update by hand:
 
