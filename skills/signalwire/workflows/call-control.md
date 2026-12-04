@@ -1271,7 +1271,7 @@ sections:
 
 ## Gotchas
 
-- **`update` depends on the call's status.** `status: canceled` is valid only while the call is `queued` or `ringing`. Canceling a `ringing` call, or completing a call that has been placed, hangs it up and the status becomes `ended`. A `url` or `swml` redirect is valid only while `answered`. A call whose status is `failed`, `canceled`, or `completed` can't be updated.
+- **`update` depends on the call's status.** `status: canceled` is valid only while the call is `queued`, `created`, or `ringing`. Canceling a `created` or `ringing` call, or completing a call that has been placed, hangs it up and the status becomes `ended`. A `url` or `swml` redirect is valid only while `answered`. A call whose status is `failed`, `canceled`, or `completed` can't be updated. A command other than `dial` or `update` sent to a call that has already finished returns `422` with code `call_already_ended`. A call has finished once its status is `ended`, `failed`, `canceled`, or `completed`.
 
 These behaviors are not on the docs site.
 
