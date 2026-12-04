@@ -269,7 +269,7 @@ Audio file to play while processing:
     description="Process a payment",
     parameters={"amount": {"type": "number", "description": "Amount"}},
     wait_file="https://example.com/hold-music.mp3",
-    wait_file_loops=3  # Loop 3 times
+    wait_file_loops=3  # Replay 3 more times after it first finishes
 )
 def process_payment(self, args, raw_data):
     # Long-running payment processing
