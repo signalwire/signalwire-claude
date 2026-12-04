@@ -367,3 +367,4 @@ sections:
 - **Roll out report-only.** Start with `params.act_on_channel: false`, so transfers and hangups show up as callbacks without affecting live calls, then turn it on.
 - **Tune how fast it reacts.** Lower `idle_timeout_ms` for snappier advice. Raise `min_interval_ms` on chatty calls to control model costs.
 - **Steer it mid-call.** Use the `ai_sidecar.ask` REST call command to ask the sidecar questions, or return a `user_input` action from a SWAIG function to steer it. Actions run only when `params.act_on_channel` is `true`.
+- **Tell a grading sidecar what it can't hear.** When a sidecar grades the agent's replies, it hears only speech. Send it mode changes and tool calls via `user_input` actions or it will grade correct behavior as wrong. Keep `act_on_channel: false` while it is grading.
