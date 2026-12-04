@@ -8,12 +8,12 @@ Build AI voice agents with the SignalWire Server SDK. This guide covers installa
 
 SignalWire ships **one unified SDK per language**. Each package covers **AI Agents + Relay (call control) + REST (resource management)** together — the three namespaces coexist in the same application, so you do not install separate packages for agents and call control.
 
-Docs: `/docs/server-sdks`
+Docs: `https://signalwire.com/docs/server-sdks`
 
 | Language | Package | Reference |
 |----------|---------|-----------|
-| Python | `signalwire-sdk` (PyPI) | `/docs/server-sdks/reference/python` |
-| TypeScript | `@signalwire/sdk` (npm) | `/docs/server-sdks/reference/typescript` |
+| Python | `signalwire-sdk` (PyPI) | `https://signalwire.com/docs/server-sdks/reference/python` |
+| TypeScript | `@signalwire/sdk` (npm) | `https://signalwire.com/docs/server-sdks/reference/typescript` |
 | Go | | `github.com/signalwire/signalwire-go` |
 | Ruby | | `github.com/signalwire/signalwire-ruby` |
 | Java | | `github.com/signalwire/signalwire-java` |
@@ -56,15 +56,15 @@ import { AgentBase, FunctionResult } from '@signalwire/sdk';
 
 | Topic | Guide |
 |-------|-------|
-| Contexts and workflows | `/docs/server-sdks/guides/contexts-workflows` |
-| Skills | `/docs/server-sdks/guides/understanding-skills`, `adding-skills`, `builtin-skills`, `skill-config` |
-| Static vs dynamic agents, state | `/docs/server-sdks/guides/static-vs-dynamic`, `state-management` |
-| Functions | `/docs/server-sdks/guides/defining-functions`, `native-functions`, `result-actions`, `data-map` |
-| Testing and troubleshooting | `/docs/server-sdks/guides/testing`, `troubleshooting` |
-| Deployment | `/docs/server-sdks/guides/docker-kubernetes`, `serverless`, `cgi-mode`, `production`, `deploy` |
-| Relay and REST clients | `/docs/server-sdks/guides/relay-client`, `rest-client` |
-| Prefab agents | `/docs/server-sdks/guides/concierge`, `receptionist`, `survey`, `faq-bot`, `info-gatherer` |
-| MCP gateway | `/docs/server-sdks/guides/mcp-gateway` |
+| Contexts and workflows | `https://signalwire.com/docs/server-sdks/guides/contexts-workflows` |
+| Skills | `https://signalwire.com/docs/server-sdks/guides/understanding-skills`, `adding-skills`, `builtin-skills`, `skill-config` |
+| Static vs dynamic agents, state | `https://signalwire.com/docs/server-sdks/guides/static-vs-dynamic`, `state-management` |
+| Functions | `https://signalwire.com/docs/server-sdks/guides/defining-functions`, `native-functions`, `result-actions`, `data-map` |
+| Testing and troubleshooting | `https://signalwire.com/docs/server-sdks/guides/testing`, `troubleshooting` |
+| Deployment | `https://signalwire.com/docs/server-sdks/guides/docker-kubernetes`, `serverless`, `cgi-mode`, `production`, `deploy` |
+| Relay and REST clients | `https://signalwire.com/docs/server-sdks/guides/relay-client`, `rest-client` |
+| Prefab agents | `https://signalwire.com/docs/server-sdks/guides/concierge`, `receptionist`, `survey`, `faq-bot`, `info-gatherer` |
+| MCP gateway | `https://signalwire.com/docs/server-sdks/guides/mcp-gateway` |
 
 ## Related Workflows
 

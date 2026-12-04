@@ -2,7 +2,7 @@
 
 Talk to an AI agent by text instead of by voice. Agents that were reachable only over a phone call can now back a web chat widget, a support inbox, or an automated test harness. Shipped 2026-08-17.
 
-Docs: `/docs/apis/rest/ai-chat/chat-methods`
+Docs: `https://signalwire.com/docs/apis/rest/ai-chat/chat-methods`
 
 ## It is JSON-RPC, not REST
 
@@ -95,7 +95,7 @@ Errors from AI chat itself come back as **HTTP 200** with an `error` object inst
 - `-32007` — another chat operation is already in progress for this conversation.
 - `-32008` — `config_url` was blocked or returned an invalid config: a private or unresolvable host, an empty body, or a response that is not a SWML document with an `ai` section.
 
-Code descriptions are at `/docs/apis/error-codes`.
+Code descriptions are at `https://signalwire.com/docs/apis/error-codes`.
 
 ## Python SDK
 
@@ -103,8 +103,8 @@ Two wrappers, so you do not have to hand-roll JSON-RPC:
 
 | Class | For | Reference |
 |-------|-----|-----------|
-| `AIChatClient` | Async client. `chat()`, `create_conversation()`, `end()`, `delete()`, `log()`, `summarize()`. | `/docs/server-sdks/reference/python/agents/ai-chat-client` |
-| `ChatGateway` | Browser-facing proxy — lets a page chat with an agent **without holding a SignalWire API token**. Credentials stay server-side; the browser gets a gateway URL and a publishable key. | `/docs/server-sdks/reference/python/agents/chat-gateway` |
+| `AIChatClient` | Async client. `chat()`, `create_conversation()`, `end()`, `delete()`, `log()`, `summarize()`. | `https://signalwire.com/docs/server-sdks/reference/python/agents/ai-chat-client` |
+| `ChatGateway` | Browser-facing proxy — lets a page chat with an agent **without holding a SignalWire API token**. Credentials stay server-side; the browser gets a gateway URL and a publishable key. | `https://signalwire.com/docs/server-sdks/reference/python/agents/chat-gateway` |
 
 Use `ChatGateway` for anything a browser touches. Shipping project credentials to the client is the failure mode it exists to prevent.
 

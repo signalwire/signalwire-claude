@@ -105,7 +105,7 @@ Voice specs take the form **`engine.voice:model`** — engine and voice required
 
 Each engine has its own page carrying its voice list, supported languages, and per-engine parameters. **Fetch that page rather than trusting any voice list written down here** — catalogs change often.
 
-| Identifier | Engine | Page under `/docs/platform/voice/tts/` |
+| Identifier | Engine | Page under `https://signalwire.com/docs/platform/voice/tts/` |
 |------------|--------|----------------------------------------|
 | `amazon` | Amazon Polly | `amazon-polly` |
 | `azure` | Azure | `azure` |
@@ -128,7 +128,7 @@ Each engine has its own page carrying its voice list, supported languages, and p
 
 ### Renames and Deprecations
 
-Older code will hit these (source: `/docs/platform/changelog/2026/8/5`):
+Older code will hit these (source: `https://signalwire.com/docs/platform/changelog/2026/8/5`):
 
 - **`playai-turbo` is now `groq-tts`.** Groq retired PlayAI in December 2025 and repointed the engine at Canopy Labs' Orpheus, defaulting to `canopylabs/orpheus-v1-english`. Arabic is available via the `canopylabs/orpheus-arabic-saudi` model, shorthand `arabic`.
 - **Rime's `arcana` model is deprecated.** Applications invoking it fall back to `coda`, which shares voice names. `coda` now accepts the same sampling parameters as other Rime models: `repetition_penalty`, `temperature`, `top_p`, `max_tokens`.
@@ -149,7 +149,7 @@ The syntax differs by engine (see [Gotchas](#gotchas)):
 | MiniMax | — | Has an `emotion` parameter instead |
 | All others | — | No inline markup |
 
-Per-language ElevenLabs parameters can be set in the `languages` block — worked example at `/docs/swml/reference/calling/ai/languages`.
+Per-language ElevenLabs parameters can be set in the `languages` block — worked example at `https://signalwire.com/docs/swml/reference/calling/ai/languages`.
 
 ### Voice Format Examples
 
@@ -173,9 +173,9 @@ Outside an AI agent's `languages`, SWML `play`, Relay, and REST reject a voice s
 - **Groq.** A model name with `/` (for example `canopylabs/orpheus-v1-english`) works only in an AI agent. Elsewhere use a shorthand (`groq-tts.troy:english`, `groq-tts.daniel:arabic`) or leave the model off for English. The shorthand `english` selects `canopylabs/orpheus-v1-english`.
 - **MiniMax.** Voice IDs with spaces or parentheses (for example `Cantonese_ProfessionalHost (F)`) work only in an AI agent, where the whole voice string must be quoted: `"minimax.Cantonese_ProfessionalHost (F):speech-2.6-turbo"`.
 - **Mistral** has no default voice. Always set a valid Mistral voice ID. If SignalWire can't use it, the call switches to a fallback voice or skips that speech.
-- **ElevenLabs.** Use the voice ID (for example `elevenlabs.EXAVITQu4vr4xnSDxMaL`, the Sarah voice) to get the same voice everywhere. In an AI agent, many voice names select a different voice than the ID listed beside them. IDs are on `/docs/platform/voice/tts/elevenlabs`.
+- **ElevenLabs.** Use the voice ID (for example `elevenlabs.EXAVITQu4vr4xnSDxMaL`, the Sarah voice) to get the same voice everywhere. In an AI agent, many voice names select a different voice than the ID listed beside them. IDs are on `https://signalwire.com/docs/platform/voice/tts/elevenlabs`.
 
-Source: `/docs/platform/voice/tts/` (`grok`, `groq-tts`, `minimax`, `mistral`, `elevenlabs`).
+Source: `https://signalwire.com/docs/platform/voice/tts/` (`grok`, `groq-tts`, `minimax`, `mistral`, `elevenlabs`).
 
 ### Rime Voices
 

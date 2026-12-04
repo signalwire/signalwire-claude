@@ -6,9 +6,9 @@ Best practices for securing SignalWire AI Agents.
 
 Verifying that SignalWire, and not someone else, sent you a request. This is the mechanism — the metadata and basic-auth patterns further down this file are complements to it, not substitutes.
 
-Docs: `/docs/swml/guides/webhook-security`
+Docs: `https://signalwire.com/docs/swml/guides/webhook-security`
 
-*(Not to be confused with `/docs/apis/rest/webhooks/swaig-signature-request`, which is about SWAIG's `get_signature` function-discovery call — a different meaning of "signature" entirely. See [SWAIG Includes](ai-agent-functions.md#swaig-includes--remote-function-discovery).)*
+*(Not to be confused with `https://signalwire.com/docs/apis/rest/webhooks/swaig-signature-request`, which is about SWAIG's `get_signature` function-discovery call — a different meaning of "signature" entirely. See [SWAIG Includes](ai-agent-functions.md#swaig-includes--remote-function-discovery).)*
 
 ### The mechanics
 
@@ -87,13 +87,13 @@ Rotate via the Dashboard **Reset** button, or the API. Either one promotes the p
 POST https://{space}.signalwire.com/api/projects/{id}/signing-key/rotate
 ```
 
-Docs: `/docs/apis/rest/projects/rotate-signing-key`. **The new key takes about a minute to become active.** Until then, requests can still arrive signed with the old key. Calls already in progress keep signing with the old key until they end. Accept either key until the new key is active and those calls have finished, then drop the old one. A project created before the `swpsk_` format can receive a `PSK_` key from its first rotation.
+Docs: `https://signalwire.com/docs/apis/rest/projects/rotate-signing-key`. **The new key takes about a minute to become active.** Until then, requests can still arrive signed with the old key. Calls already in progress keep signing with the old key until they end. Accept either key until the new key is active and those calls have finished, then drop the old one. A project created before the `swpsk_` format can receive a `PSK_` key from its first rotation.
 
 A create-project response includes `signing_key` once. Later requests do not return it, so capture it from that response. The rotate response is the other time the API returns the key.
 
 ## Content Redaction
 
-Three related params in `ai.params`. Docs: `/docs/swml/reference/calling/ai/params` and `/docs/platform/ai/content-redaction`.
+Three related params in `ai.params`. Docs: `https://signalwire.com/docs/swml/reference/calling/ai/params` and `https://signalwire.com/docs/platform/ai/content-redaction`.
 
 | Param | Type | Default | What it does |
 |-------|------|---------|--------------|

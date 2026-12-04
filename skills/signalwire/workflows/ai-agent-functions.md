@@ -169,7 +169,7 @@ if __name__ == '__main__':
 
 An agent can import tools from Model Context Protocol servers. Tools are discovered at session start and registered as SWAIG functions, so the model sees **one unified tool list** — you do not have to choose between MCP and webhook functions.
 
-Docs: `/docs/swml/reference/calling/ai/swaig`
+Docs: `https://signalwire.com/docs/swml/reference/calling/ai/swaig`
 
 ```yaml
 SWAIG:
@@ -199,7 +199,7 @@ If MCP tools never appear, check that `SWAIG` is an object: see [Gotchas](#gotch
 
 Pull a function list from a remote URL at session start instead of declaring every function inline. Useful for sharing one tool catalog across several agents.
 
-Docs: `/docs/swml/reference/calling/ai/swaig/includes`
+Docs: `https://signalwire.com/docs/swml/reference/calling/ai/swaig/includes`
 
 ```yaml
 SWAIG:
@@ -222,7 +222,7 @@ SWAIG:
 
 **`functions` is required, and it is a filter you write, not a discovery wildcard.** During initialization SWAIG sends a signature request listing exactly these names to your `url`, and your server returns the matching definitions. A name you leave out is not imported; there is no "give me everything" form.
 
-**The signature request** always carries `action: "get_signature"` and `content_type: "text/swaig"`, plus optional `project_id`, `space_id` and your `meta_data`. Your endpoint may reply with an array of definitions, a single definition, or an object of `{functions, defaults}` — and should return definitions matching the shape of `SWAIG.functions` whether or not they were specifically asked for. A request sent during a call carries `X-Signalwire-Signature` and `X-Signalwire-SHA256-Signature`. Payload reference: `/docs/apis/rest/webhooks/swaig-signature-request`.
+**The signature request** always carries `action: "get_signature"` and `content_type: "text/swaig"`, plus optional `project_id`, `space_id` and your `meta_data`. Your endpoint may reply with an array of definitions, a single definition, or an object of `{functions, defaults}` — and should return definitions matching the shape of `SWAIG.functions` whether or not they were specifically asked for. A request sent during a call carries `X-Signalwire-Signature` and `X-Signalwire-SHA256-Signature`. Payload reference: `https://signalwire.com/docs/apis/rest/webhooks/swaig-signature-request`.
 
 The fetch happens **when the SWML document loads**, before any interaction with the caller. If your catalog endpoint is slow or down, that cost lands on call setup.
 
