@@ -16,6 +16,7 @@ SWML (SignalWire Markup Language) is a YAML/JSON document format for scripting c
 | `detect_machine` | Answering machine (AMD) + fax detection | [below](#detect_machine) |
 | `enter_queue` | Place the call in a named queue | [below](#enter_queue) |
 | `execute` | Call a section or URL as a subroutine | [inbound-call-handling.md](inbound-call-handling.md) |
+| `execute_rpc` | Send a call command to another call, or start an outbound call | [below](#execute_rpc) |
 | `goto` | Jump to a label in the current section | [below](#goto--label) |
 | `hangup` | End the call | [call-control.md](call-control.md) |
 | `join_conference` | Join an ad-hoc audio conference | [below](#join_conference) |
@@ -701,6 +702,37 @@ sections:
     - user_event:
         event:
           orderStatus: { count: 42, active: true }
+```
+
+## Call Commands
+
+### execute_rpc
+
+Send a call-control command to another call in the same project, or start a new outbound call with `dial`. The commands are the REST Calling API's Send call commands, named without the `calling.` prefix, for example `ai_message`, `ai_hold`, `ai_unhold`, `user_event`, `transfer`, or `dial`. The script continues with the next method whether or not the command succeeds. `execute_rpc` doesn't answer the call, so it can run before `answer`.
+
+Docs: https://signalwire.com/docs/swml/reference/calling/execute-rpc. Send call commands: https://signalwire.com/docs/apis/rest/calls/call-commands
+
+| Property | Type / Default | Description |
+|----------|----------------|-------------|
+| `method` | string, required | Command to run |
+| `call_id` | string | Call to send the command to. Most commands need it. Omit it for `dial`, which can't target an existing call |
+| `node_id` | string, optional | Node handling the target call, as reported in that call's events. SignalWire finds the call from `call_id` when this is omitted |
+| `params` | object, optional | Command parameters. For every command except `dial`, the same `params` as that command on Send call commands. For `dial`, pass `devices` (the new call's destination) and, optionally, `dest_swml` (SWML document or URL run on the new call when it's answered) |
+
+Variable references anywhere in `execute_rpc`, including inside `params`, are expanded before the command is sent.
+
+**Variables set:** `last_api_code` (string: `200` when the command was accepted, otherwise an error such as `400` for an invalid command or parameters, or `404` when the call wasn't found), `last_api_message` (a short description of the result).
+
+```yaml
+version: 1.0.0
+sections:
+  main:
+    - execute_rpc:
+        method: ai_message
+        call_id: 6a1f8c2e-4b7d-4e0a-9c3f-2d8e5b1a7c90
+        params:
+          role: system
+          message_text: No agent is available. Offer to take a message.
 ```
 
 ## Control Flow
