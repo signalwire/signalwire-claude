@@ -203,7 +203,7 @@ Platform POSTs JSON to the function's `web_hook_url` (smaller field set than the
 | `toggle_functions` | Enable/disable functions mid-conversation (`function` name + active state). |
 | `settings` | Accepted when `swaig_allow_settings` is true. Does not change evaluations; they keep the sidecar `model` and default model settings. |
 | `SWML` | Run a SWML document on the call. Gated by `swaig_allow_swml`; `transfer: true` variant ends the sidecar. |
-| `inject_message` | Inject a message and trigger a new evaluation — send the sidecar a question/instruction mid-call. |
+| `user_input` | Inject a message and trigger a new evaluation — send the sidecar a question/instruction mid-call. |
 | `tool_chaining_control` | `true` or `"forever"` — whether/how the model may chain tool calls. |
 | `webhook_detail` | Control webhook payload verbosity. |
 
@@ -366,4 +366,4 @@ sections:
 - **Prefer relay for UIs.** The relay topic always fires. Add a webhook `url` only if a server needs the events.
 - **Roll out report-only.** Start with `params.act_on_channel: false`, so transfers and hangups show up as callbacks without affecting live calls, then turn it on.
 - **Tune how fast it reacts.** Lower `idle_timeout_ms` for snappier advice. Raise `min_interval_ms` on chatty calls to control model costs.
-- **Steer it mid-call.** Use the `ai_sidecar.ask` REST call command to ask the sidecar questions, or the `inject_message` action to steer it.
+- **Steer it mid-call.** Use the `ai_sidecar.ask` REST call command to ask the sidecar questions, or return a `user_input` action from a SWAIG function to steer it. Actions run only when `params.act_on_channel` is `true`.
