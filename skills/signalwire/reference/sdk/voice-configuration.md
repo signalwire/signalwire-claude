@@ -112,16 +112,13 @@ Each engine has its own page carrying its voice list, supported languages, and p
 | `cartesia` | Cartesia | `cartesia` |
 | `deepgram` | Deepgram | `deepgram` |
 | `elevenlabs` | ElevenLabs — **default for AI agents** | `elevenlabs` |
-| `fish` | Fish Audio | `fish` |
 | `gcloud` | Google Cloud | `gcloud` |
 | `grok` | Grok (xAI) | `grok` |
 | `groq-tts` | Groq | `groq-tts` |
 | `inworld` | Inworld | `inworld` |
 | `minimax` | MiniMax | `minimax` |
-| `mistral` | Mistral | `mistral` |
 | `openai` | OpenAI | `openai` |
 | `rime` | Rime | `rime` |
-| `smallest` | Smallest.ai | `smallest` |
 | `speechify` | Speechify | `speechify` |
 
 **The Amazon identifier is `amazon`, not `polly`.**
@@ -140,7 +137,6 @@ The syntax differs by engine (see [Gotchas](#gotchas)):
 | Engine | Syntax | Notes |
 |--------|--------|-------|
 | ElevenLabs (`eleven_v3`) | `[square]` | Open vocabulary — emotions, reactions, delivery, even accents |
-| Fish | `[square]` and `(paren)` | Square for free-form direction, parens for paralanguage: `(break)`, `(laugh)`, `(sigh)` |
 | Inworld | `[square]` | One turn-initial emotion tag plus inline sounds. English only, marked experimental |
 | Groq | `<angle>` | `<laugh>`, `<sigh>`, `<cough>` … |
 | Cartesia | `[laughter]`, `[laughs]` | Broader emotion is a parameter, not a tag |
@@ -172,10 +168,9 @@ Outside an AI agent's `languages`, SWML `play`, Relay, and REST reject a voice s
 
 - **Groq.** A model name with `/` (for example `canopylabs/orpheus-v1-english`) works only in an AI agent. Elsewhere use a shorthand (`groq-tts.troy:english`, `groq-tts.daniel:arabic`) or leave the model off for English. The shorthand `english` selects `canopylabs/orpheus-v1-english`.
 - **MiniMax.** Voice IDs with spaces or parentheses (for example `Cantonese_ProfessionalHost (F)`) work only in an AI agent, where the whole voice string must be quoted: `"minimax.Cantonese_ProfessionalHost (F):speech-2.6-turbo"`.
-- **Mistral** has no default voice. Always set a valid Mistral voice ID. If SignalWire can't use it, the call switches to a fallback voice or skips that speech.
 - **ElevenLabs.** Use the voice ID (for example `elevenlabs.EXAVITQu4vr4xnSDxMaL`, the Sarah voice) to get the same voice everywhere. In an AI agent, many voice names select a different voice than the ID listed beside them. IDs are on `/docs/platform/voice/tts/elevenlabs`.
 
-Source: `/docs/platform/voice/tts/` (`grok`, `groq-tts`, `minimax`, `mistral`, `elevenlabs`).
+Source: `/docs/platform/voice/tts/` (`grok`, `groq-tts`, `minimax`, `elevenlabs`).
 
 ### Rime Voices
 
