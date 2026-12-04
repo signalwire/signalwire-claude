@@ -248,7 +248,7 @@ When creating API tokens in the Dashboard, you can limit scopes:
 - **fax**: Fax APIs
 - **chat**: Chat APIs
 
-An endpoint that names more than one scope accepts a token with any one of those scopes. The Dashboard labels `calling` as Voice. Phone number lookup requires `numbers`. Domain applications require `calling`. Campaign Registry requires `messaging`. WhatsApp message templates require `messaging`. SignalWire's multi-factor authentication endpoints accept `calling`, `messaging`, or `fax`. A token without a required scope gets `401` with a plain-text `Unauthorized` body.
+An endpoint that names more than one scope accepts a token with any one of those scopes. The Dashboard labels `calling` as Calling. Phone number lookup requires `numbers`. Domain applications require `calling`. Campaign Registry requires `messaging`. WhatsApp message templates require `messaging`. SignalWire's multi-factor authentication endpoints accept `calling`, `messaging`, or `fax`. A token without a required scope gets `401` with a plain-text `Unauthorized` body.
 
 ## Security Best Practices
 
