@@ -31,7 +31,9 @@ The reader is Claude, partway through writing SWML, a REST call, or a webhook ha
 - Generic error responses (`422` validation list, `500`) after the first time they appear in a file.
 - "Learn more" links whose target adds no fact needed here. Keep a link when it carries a fact, such as "form-encoded requests go to the Compatibility API".
 - Request and response JSON examples and SDK code on REST pages, when the schema already shows the same shape.
-- Repeated copies of one example in several SDK languages. Keep one language in full (Python), and for each other language give one line with its package, version, and any method names that differ.
+- Repeated copies of one example in several SDK languages. Keep one language in full (Python), and for each other language give one line with its package, its version when the page gives one, any method names that differ, and any setup arguments that differ (`contexts=["default"]`, `host`).
+- Schema type names that only label a group of fields (`WebhooksCallingInboundCallWebhookPayloadVars`). Keep a type name another field refers to.
+- "Replace these values" tables of placeholders (`<YOUR_SPACE>`, `<YOUR_API_TOKEN>`), except for what they say that's a fact, such as the token scope or the form of a URL.
 - Transitional and marketing prose.
 
 ## Never
@@ -73,11 +75,13 @@ These lines are from `connect`. Copy their format, not their values: a parameter
 
 Write nested properties as dotted or `[]` paths (`headers[].name`), or indent them under their parent. Use the same name as the source.
 
-Several fields may share a line when they have the same type, the same required or optional status, the same rule for when they are present, and no default, as with a group of SIP `*_host`, `*_uri` and `*_user` fields. Put each name in its own backticks. Several fields may also share one description written once after the list.
+Several fields may share a line when they have the same type, the same required or optional status, the same rule for when they are present, and no default, as with a group of SIP `*_host`, `*_uri` and `*_user` fields. Put each name in its own backticks. Several fields may also share one description written once after the list. Fields whose descriptions differ only in which part of the same thing they hold (`*_host`, `*_uri`, `*_user`) may share one description that names each part in the same order as the fields.
+
+A table that lists parameters without describing them (a table of timing parameters and their ranges) keeps its rows as the source gives them.
 
 When a page repeats the same properties under several tabs or modes (single, parallel, serial), list them once, say which modes they apply to, and then spell out every difference for each mode. Merge only text that is identical in the source.
 
-Keep examples only when they show something the parameter list does not, such as nesting, the shape of a payload, or how two parameters combine. Keep one example per distinct mode, cut to the lines that matter.
+Keep examples only when they show something the parameter list does not, such as nesting, the shape of a payload, or how two parameters combine. Keep one example per distinct mode, cut to the lines that matter. Long strings inside a kept example may be shortened (`"Hello..."`).
 
 Rewrite every SignalWire docs link as a full URL ending in `.md` (`https://signalwire.com/docs/swml/reference/calling/enter-queue.md`). Do not leave relative or root-relative links (`/docs/...`, `#anchor`); Claude may refuse to follow those. A link to a section becomes the page URL followed by the section's name in text: `https://signalwire.com/docs/swml/reference/calling.md (section "Document-fetching webhook")`. Leave links outside the SignalWire docs as they are.
 
@@ -91,11 +95,13 @@ Condense every endpoint of one resource (create, get, list, update, delete) into
 2. One block per endpoint: method and path (`GET /api/relay/rest/queues`, or with the base URL in front of the path), source URL, API token scope, path parameters, request parameters, and the response, written as "returns the queue object" when it matches the schema. Spell out only the ways an endpoint differs from the others, such as paging fields on list or which fields update accepts. Repeat the path parameters in every block, since each endpoint is read on its own.
    - An endpoint that returns some other object (assigning a domain application returns a Fabric address) gives that object's schema in its own block.
    - A response that is one of several types gives the fields they share once, then what differs for each type, such as the value of `type`.
-3. Errors and status codes, once, noting any endpoint that differs.
+3. Errors and status codes, once, noting any endpoint that differs. List the codes each endpoint's page gives; don't add a code the page leaves out, and don't state that one is missing (that goes in your run report).
+
+A rule that several endpoints give word for word, such as the length limits on a SIP domain on create and on update, is written once in the first endpoint's block, and the others point to it.
 
 ## Webhook payload pages
 
-Treat these as a payload schema. Give when the webhook is sent and what triggers it, the top-level fields, then the nested fields as dotted paths, then the delivery notes (for example, that delivery is best effort). There is no endpoint or scope line.
+Treat these as a payload schema. Give when the webhook is sent and what triggers it, the top-level fields, then the nested fields as dotted paths, then the delivery notes (for example, that delivery is best effort). There is no endpoint or scope line: a bare method at the top of the page (`POST` with no path) becomes a sentence, "SignalWire sends this payload as a POST".
 
 A raw JSON example of the payload follows the rule for examples under Format: drop it when the field list shows the same shape.
 
