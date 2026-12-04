@@ -1,0 +1,129 @@
+# Docs pages that hold facts an agent needs but aren't reference: guides and platform pages.
+# They aren't condensed. When one changes, update the skill's hand-written files instead (CONDENSING.md,
+# "Docs outside the reference"). Same format as pages.txt.
+
+## SWML
+# skip: https://signalwire.com/docs/swml/guides.md — onboarding quickstart
+https://signalwire.com/docs/swml/guides/goto-execute-transfer-disambiguation.md
+https://signalwire.com/docs/swml/guides/deployment.md
+https://signalwire.com/docs/swml/guides/remote-server.md
+https://signalwire.com/docs/swml/guides/request.md
+https://signalwire.com/docs/swml/guides/webhook-security.md
+https://signalwire.com/docs/swml/guides/call-whisper.md
+https://signalwire.com/docs/swml/guides/voicemail.md
+https://signalwire.com/docs/swml/guides/swaig.md
+https://signalwire.com/docs/swml/guides/toggle-functions.md
+https://signalwire.com/docs/swml/guides/executing-swml.md
+https://signalwire.com/docs/swml/guides/data-map.md
+https://signalwire.com/docs/swml/guides/set-meta-data.md
+https://signalwire.com/docs/swml/guides/context-switch.md
+
+## Call Flow Builder
+https://signalwire.com/docs/call-flow-builder/guides/variables.md
+https://signalwire.com/docs/call-flow-builder/guides/version.md
+
+## Platform
+# skip: https://signalwire.com/docs/platform/getting-started.md — onboarding
+# skip: https://signalwire.com/docs/platform/changelog.md — changelog; fetch live
+# skip: https://signalwire.com/docs/platform/signing-up-for-a-space.md — account signup
+https://signalwire.com/docs/platform/your-signalwire-api-space.md
+# skip: https://signalwire.com/docs/platform/auto-top-up.md — billing, not development
+https://signalwire.com/docs/platform/trial-mode.md
+https://signalwire.com/docs/platform/projects.md
+https://signalwire.com/docs/platform/resources.md
+https://signalwire.com/docs/platform/addresses.md
+https://signalwire.com/docs/platform/subscribers.md
+https://signalwire.com/docs/platform/webhooks.md
+https://signalwire.com/docs/platform/allow-signalwire-ips-through-your-firewall.md
+https://signalwire.com/docs/platform/rate-limits.md
+# review: conceptual, but maps old and alternate names (LaML, Relay) to current terms
+https://signalwire.com/docs/platform/glossary.md
+https://signalwire.com/docs/platform/how-to-enable-international-services.md
+https://signalwire.com/docs/platform/media-protection.md
+https://signalwire.com/docs/platform/what-is-a-sid.md
+https://signalwire.com/docs/platform/phone-numbers.md
+https://signalwire.com/docs/platform/e911.md
+https://signalwire.com/docs/platform/porting-into-signalwire.md
+https://signalwire.com/docs/platform/porting-out-of-signalwire.md
+# skip: https://signalwire.com/docs/platform/what-is-e164.md — general telecom concept
+https://signalwire.com/docs/platform/freeswitch/add-ai-to-freeswitch.md
+https://signalwire.com/docs/platform/freeswitch/mod-signalwire.md
+https://signalwire.com/docs/platform/freeswitch/installing-freeswitch.md
+https://signalwire.com/docs/platform/freeswitch/sending-an-sms.md
+https://signalwire.com/docs/platform/freepbx.md
+https://signalwire.com/docs/platform/fusionpbx.md
+https://signalwire.com/docs/platform/compliance.md
+https://signalwire.com/docs/platform/compliance/hipaa.md
+https://signalwire.com/docs/platform/compliance/tcpa.md
+# skip: https://signalwire.com/docs/platform/calling.md — product overview
+# skip: https://signalwire.com/docs/platform/voice.md — product overview
+https://signalwire.com/docs/platform/voice/sip.md
+https://signalwire.com/docs/platform/voice/sip/bring-your-own-carrier.md
+https://signalwire.com/docs/platform/voice/sip/sip-credentials.md
+https://signalwire.com/docs/platform/voice/sip/trunking.md
+https://signalwire.com/docs/platform/voice/speak-text.md
+https://signalwire.com/docs/platform/voice/call-legs.md
+https://signalwire.com/docs/platform/voice/how-to-set-caller-id-or-cnam.md
+https://signalwire.com/docs/platform/voice/collect-input.md
+https://signalwire.com/docs/platform/voice/machine-detection.md
+https://signalwire.com/docs/platform/voice/forward-calls.md
+https://signalwire.com/docs/platform/voice/make-and-receive-calls.md
+https://signalwire.com/docs/platform/voice/call-queues.md
+https://signalwire.com/docs/platform/voice/record-calls.md
+https://signalwire.com/docs/platform/voice/resolving-spam-labels.md
+# review: mostly an explainer; may hold attestation rules
+https://signalwire.com/docs/platform/voice/stir-shaken.md
+https://signalwire.com/docs/platform/voice/call-streaming.md
+# skip: https://signalwire.com/docs/platform/voice/stun-vs-turn-vs-ice.md — general concept
+https://signalwire.com/docs/platform/voice/transcribe-calls.md
+https://signalwire.com/docs/platform/voice/sip-refer.md
+https://signalwire.com/docs/platform/voice/translate-calls.md
+# skip: https://signalwire.com/docs/platform/voice/what-is-webrtc.md — general concept
+# skip: https://signalwire.com/docs/platform/video.md — product overview
+https://signalwire.com/docs/platform/video/build-video-calls.md
+https://signalwire.com/docs/platform/fax.md
+https://signalwire.com/docs/platform/fax/common-errors.md
+https://signalwire.com/docs/platform/fax/send-and-receive-faxes.md
+https://signalwire.com/docs/platform/voice/whatsapp.md
+https://signalwire.com/docs/platform/voice/whatsapp/onboarding.md
+https://signalwire.com/docs/platform/voice/whatsapp/enable-voice.md
+https://signalwire.com/docs/platform/voice/whatsapp/receive-calls.md
+# skip: https://signalwire.com/docs/platform/ai.md — conceptual overview; the skill's own guidance covers this
+# skip: https://signalwire.com/docs/platform/ai/quickstart.md — onboarding quickstart
+https://signalwire.com/docs/platform/ai/tool-calling.md
+# review: guidance; may overlap or conflict with the skill's own opinions
+https://signalwire.com/docs/platform/ai/best-practices.md
+https://signalwire.com/docs/platform/ai/chat.md
+https://signalwire.com/docs/platform/ai/sidecar.md
+https://signalwire.com/docs/platform/ai/analytics.md
+https://signalwire.com/docs/platform/ai/content-redaction.md
+https://signalwire.com/docs/platform/ai/elevenlabs.md
+https://signalwire.com/docs/platform/ai/livekit/inbound.md
+https://signalwire.com/docs/platform/ai/livekit/outbound.md
+https://signalwire.com/docs/platform/ai/vapi.md
+# review: guidance; may overlap or conflict with the skill's own opinions
+https://signalwire.com/docs/platform/ai/prompt-engineering.md
+https://signalwire.com/docs/platform/ai/semantic-gates.md
+# skip: https://signalwire.com/docs/platform/messaging.md — product overview
+https://signalwire.com/docs/platform/messaging/character-limits.md
+https://signalwire.com/docs/platform/messaging/hosted-messaging.md
+https://signalwire.com/docs/platform/messaging/mime-types.md
+# review: guidance mixed with carrier rules
+https://signalwire.com/docs/platform/messaging/sms-best-practices.md
+https://signalwire.com/docs/platform/messaging/platform-free-trial.md
+https://signalwire.com/docs/platform/messaging/prohibited-content.md
+https://signalwire.com/docs/platform/messaging/send-and-receive-messages.md
+https://signalwire.com/docs/platform/messaging/campaign-registry.md
+https://signalwire.com/docs/platform/messaging/campaign-registry/registration.md
+https://signalwire.com/docs/platform/messaging/campaign-registry/campaign-service-providers.md
+https://signalwire.com/docs/platform/messaging/toll-free-numbers.md
+https://signalwire.com/docs/platform/messaging/whatsapp.md
+https://signalwire.com/docs/platform/messaging/whatsapp/onboarding.md
+https://signalwire.com/docs/platform/messaging/whatsapp/receive-messages.md
+https://signalwire.com/docs/platform/messaging/whatsapp/send-messages.md
+https://signalwire.com/docs/platform/messaging/whatsapp/message-templates.md
+https://signalwire.com/docs/platform/messaging/rcs.md
+https://signalwire.com/docs/platform/messaging/rcs/onboarding.md
+https://signalwire.com/docs/platform/messaging/rcs/receive-messages.md
+https://signalwire.com/docs/platform/messaging/rcs/send-messages.md
+# skip: https://signalwire.com/docs/platform/chat.md — product overview
