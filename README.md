@@ -23,7 +23,7 @@ See [INSTALL.md](INSTALL.md) for updating, upgrading from `signalwire-builder`, 
 - **Practical Production Knowledge**: Best practices, patterns, and anti-patterns from SignalWire training sessions
 - **One SDK Per Language**: One unified package per language covering AI Agents + Relay + REST; Python and TypeScript examples throughout
 - **Account Operations, Not Just Code**: SWSH CLI coverage, so "how do I change X on my account" has a one-line answer
-- **SignalWire MCP Server**: Connects the [SignalWire MCP server](https://signalwire.com/docs/platform/mcp-server) for docs search, product recommendations, verified scaffolds, and troubleshooting — the bundled connection needs no account or token; connect the server with your own API token to reach the account tools
+- **SignalWire MCP Server**: Connects the [SignalWire MCP server](https://signalwire.com/docs/platform/mcp-server) for docs search, product recommendations, verified scaffolds, and troubleshooting — the bundled `signalwire` connection needs no account or token. For account tools, add a separate entry named after the project (for example `signalwire-prod`), not `signalwire`, with your own API token. That name is the plugin's skill, and a server registered under it lists the skill under that same identifier
 - **Workflow-Organized**: Find what you need by developer workflow (calling, messaging, video, AI, etc.)
 - **Production-Ready Code**: Complete working examples with error handling and security best practices
 - **Real-World Patterns**: IVR systems, AI agents, live agent coaching, video conferencing, context-aware transfers, MFA implementation
