@@ -44,6 +44,33 @@ return (
 
 The same `say()` order ends a call when you are not using `post_process`. The goodbye pattern below lets the model speak, then hangs up.
 
+### Facts only your code knows
+
+The agent runs itself. Don't steer it turn by turn from your server.
+
+Some facts are known only outside the agent. How many exchanges have happened is one: count a `speech_detect` followed by an `ai_completion` in the debug events your code receives. A reply with no caller speech before it is not an exchange. A camera feed or an operator action is another such fact. Inject the fact into the call as `global_data` with the REST call-control `calling.ai_message` command. Sent on its own, `global_data` merges into the call and adds no message. The prompt may act on that context.
+
+```python
+# exchanges is your store, keyed by call_id.
+agent.enable_debug_events()
+
+@agent.on_debug_event
+def count_exchanges(event_type, data):
+    call_id = (data.get("call_info") or {}).get("call_id")
+    if not call_id:
+        return
+    state = exchanges.setdefault(call_id, {"heard": False, "n": 0})
+    if "speech_detect" in data:
+        state["heard"] = True
+    if "ai_completion" in data and state["heard"]:
+        state["heard"] = False
+        state["n"] += 1
+```
+
+Injected data is optional context. A fact in `global_data` does not reliably make the agent act: a flag that the call should be in normal mode was ignored. A tool still must not read a mode flag from `global_data`, because the flag can drift from the real context. The model can ask. Code decides.
+
+When the facts require an action, your code sends it. Put the context switch on the next tool result: override `on_function_call` so the result carries `swml_change_context`. Treat the switch as done only when a `context_change` debug event arrives, and resend until then. If no tool call arrives in a reasonable window, send a `calling.ai_message` with `message_text` asking for one.
+
 ## Seams
 
 Every boundary in the call (recognition, the model, synthesis, a lookup, a handoff) adds latency and a place to fail. Three habits:
