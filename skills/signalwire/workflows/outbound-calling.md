@@ -45,7 +45,7 @@ HTTP Basic Auth with Project ID and API Token (see [Authentication](authenticati
 - **params.status_url**: Webhook URL for status updates
 - **params.fallback_url**: Fallback SWML if primary URL fails
 - **params.timeout**: Ring timeout in seconds
-- **params.max_duration**: Maximum call duration in seconds (default 14400 = 4 hours). There are no Space-level duration or spend caps — set this yourself on long-running or AI calls
+- **Call length**: `max_duration` is not a dial parameter. See [Gotchas](#gotchas).
 
 ### Response
 
@@ -150,7 +150,7 @@ makeCall();
 ### cURL
 
 ```bash
-curl -L 'https://kalsey.signalwire.com/api/calling/calls' \
+curl -L 'https://{space}.signalwire.com/api/calling/calls' \
   -H 'Content-Type: application/json' \
   -H 'Accept: application/json' \
   -H 'Authorization: Basic <base64_creds>' \
@@ -264,7 +264,7 @@ sections:
         to: "+15551111111"   # E.164 requires the leading +
 ```
 
-`parallel`, `serial`, and `serial_parallel` dial at most 20 destinations in total (a deployment default); any further destination never rings, and `connect` reports no error for it. The same 20-device total applies to Relay `dial` and `call.connect` (extra devices are skipped, and Relay reports each as `Too many devices` in `message_data`). A `queue:` connect does not continue the script after the bridge. Details: [swml-methods.md](swml-methods.md#connect).
+`parallel`, `serial`, and `serial_parallel` dial at most 20 destinations in total (a deployment default); any further destination never rings, and `connect` reports no error for it. A `queue:` connect does not continue the script after the bridge. Details: [swml-methods.md](swml-methods.md#connect).
 
 Or in JSON:
 ```json
@@ -771,7 +771,7 @@ def handle_assessment():
 
 ### Bulk Outbound Campaign
 
-**Rate limit:** SignalWire dials outbound calls at **1 call per second, Space-wide** across all projects, for both PSTN and SIP. Excess calls are queued and dialed at 1 CPS; calls initiated while the queue is full receive a failed response. There is no per-number limit and no inbound rate limit. Higher throughput requires contacting SignalWire sales.
+**Rate limit:** SignalWire dials outbound calls at 1 call per second, Space-wide. See [Gotchas](#gotchas) for pacing.
 
 ```python
 def run_outbound_campaign(campaign_id):
@@ -780,9 +780,7 @@ def run_outbound_campaign(campaign_id):
     campaign = database.get_campaign(campaign_id)
     recipients = database.get_campaign_recipients(campaign_id)
 
-    # SignalWire dials at 1 call per second Space-wide, shared across
-    # ALL projects — local pacing reduces queue pressure but cannot
-    # guarantee headroom; treat queue-full failures as retryable
+    # Pace locally and treat queue-full failures as retryable (see Gotchas)
     from time import sleep
     delay = 1.0  # 1 second between calls (1 CPS)
 
@@ -812,7 +810,7 @@ def run_outbound_campaign(campaign_id):
                 database.log_call({
                     'campaign_id': campaign_id,
                     'recipient_id': recipient.id,
-                    'call_id': response.json()['call_id'],
+                    'call_id': response.json()['id'],
                     'status': 'initiated'
                 })
 
@@ -822,6 +820,12 @@ def run_outbound_campaign(campaign_id):
         # Rate limit
         sleep(delay)
 ```
+
+## Gotchas
+
+- **`answer.max_duration` doesn't cap an outbound call.** `answer` ignores its parameters on an outbound leg, and `max_duration` is not a `dial` parameter, so an outbound call runs until the 4-hour platform limit unless something ends it. On an AI call, set `params.hard_stop_time` on the `ai` method to a whole number of seconds (for example `1200`) and put a `hangup` after `ai`. The Space has no duration or spend cap of its own: see [Voice AI: Cost Guardrails](voice-ai.md#cost-guardrails).
+- **1 CPS covers SIP and every project.** Outbound calls are dialed at 1 call per second across the whole Space, for PSTN and SIP alike. Calls past that are queued, and a call placed while the queue is full gets a failed response, so pace locally and treat that failure as retryable. There is no per-number limit and no inbound rate limit. Contact SignalWire to raise the limit.
+- **Relay device cap.** Relay `dial` and `call.connect` have the same 20-device cap as SWML `connect`: see [SWML Methods: Gotchas](swml-methods.md#gotchas).
 
 ## Next Steps
 
