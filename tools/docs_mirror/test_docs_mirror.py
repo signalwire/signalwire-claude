@@ -1038,7 +1038,7 @@ def test_value_list_ends_at_a_rule():
 
 def test_prose_starting_with_code_does_not_own_the_next_list():
     source = "**`timeout`** `int` — default: 60\n"
-    condensed = "`connect.to` picks the destination; the other properties:\n- `timeout` int, default 60\n- `y` see `timeout` (default 30)\n"
+    condensed = "`connect.to` picks the destination; the other properties:\n- `timeout` int, default 60\n- `y` see `timeout` (default 60)\n"
     assert dm.coverage([source], condensed).ok, dm.coverage([source], condensed).render()
     assert dm.page_lines("`calling.call.state` payload:\n- `params.call_id` string\n")[1].path == "params.call_id"
 
@@ -1328,12 +1328,12 @@ REALTIME = ("**`connect.realtime`** `boolean` — default: false\n\n"
             "**`parallel[].realtime`** `boolean` — default: false\n")
 
 
-@pytest.mark.parametrize("flipped", [0, 1])
-def test_every_own_line_that_states_a_default_must_be_right(flipped):
+@pytest.mark.parametrize("flipped, wrong", [(0, "connect.realtime"), (1, "parallel.realtime")])
+def test_every_own_line_that_states_a_default_must_be_right(flipped, wrong):
     lines = ["- `realtime` boolean, default false — realtime mode", "- `parallel[]` stream destinations",
              "  - `realtime` boolean, default false — as single-stream"]
     lines[2 * flipped] = lines[2 * flipped].replace("default false", "default true")
-    assert _bad(REALTIME, "\n".join(lines) + "\n")
+    assert [n for n, _ in _bad(REALTIME, "\n".join(lines) + "\n")] == [wrong]
 
 
 def test_own_line_without_a_default_is_not_checked():
@@ -1350,7 +1350,6 @@ def test_default_restated_after_a_field_mention_is_checked(restated, bad):
 @pytest.mark.parametrize("source, stated", [
     (SIXTY, "default `60` (seconds)"), (PCMU, "default `PCMU` — codec"),
     (CODEC_LIST, "default [PCMU, PCMA], the codecs"),
-    ("**`x.t`** `string` — default: `60 seconds`\n", "default `60 seconds`"),
     ("**`x.t`** `string` — default: `60 seconds`\n", "default 60"),
     ("**`x.t`** `string` — default: tone\n", "default tone"),
     ("**`x.t`** `string` — default: isolated\n", "defaults to isolated"),
@@ -1382,6 +1381,63 @@ def test_heading_scoped_property_checks_its_own_line_first():
     source = "## Options\n\n**`enabled`** `boolean` — default: false\n"
     condensed = "- `enabled` boolean, default true\n\nWhen `enabled` is on, `strict` (default false) applies.\n"
     assert _bad(source, condensed)
+
+
+# Review of f48b247, on the real pilot connect.md
+
+PILOT_CONNECT = (PILOT / "source/swml/reference/calling/connect.md").read_text()
+PILOT_CONNECT_CONDENSED = (PILOT / "condensed/swml/reference/calling/connect.md").read_text()
+
+
+def _pilot_connect_bad(condensed):
+    return dm.coverage([PILOT_CONNECT], condensed).bad_defaults
+
+
+@pytest.mark.parametrize("sentence", ["`connect.realtime` is off unless set.", "`connect.timeout` applies per call."])
+def test_prose_led_by_a_qualified_name_does_not_hide_the_property_line(sentence):
+    assert _pilot_connect_bad(PILOT_CONNECT_CONDENSED + "\n" + sentence + "\n") == []
+
+
+@pytest.mark.parametrize("old, new", [
+    ("- `max_duration` integer, default 14400", "- `max_duration` integer, default `14400 minutes`"),
+    ("`timeout` (default 60)", "`timeout` (default about 30 seconds)"),
+    ("only events in `call_state_events` are sent (default ['ended'])", "only events in `call_state_events` are sent (default ['created'])"),
+])
+def test_wrong_value_on_the_pilot_connect_page_fails(old, new):
+    assert old in PILOT_CONNECT_CONDENSED, old
+    assert _pilot_connect_bad(PILOT_CONNECT_CONDENSED.replace(old, new, 1))
+
+
+def test_hedged_number_is_a_claim():
+    assert _bad(SIXTY, "- `timeout` int, default usually 30 seconds\n")
+
+
+def test_rest_default_must_be_right_in_every_endpoint_block():
+    source = "- `volume` (double, optional, default: 0)\n"
+    assert _bad(source, "## Create\n\n- `volume` double, default 0\n\n## Update\n\n- `volume` double, default 5\n")
+    assert not _bad(source, "## Create\n\n- `volume` double, default 0\n\n## Update\n\n- `volume` double, default 0\n")
+
+
+def test_two_spellings_of_one_property_are_both_checked():
+    assert _bad(SIXTY, "- `connect.timeout` integer, default 60\n\n## Other\n\n- `timeout` integer, default 30\n")
+
+
+def test_rest_names_with_different_defaults_on_different_endpoints():
+    sources = ["- `page_size` (integer, optional, default: 50)\n", "- `page_size` (integer, optional, default: 25)\n"]
+    condensed = "## List\n\n- `page_size` int, default 50\n\n## Search\n\n- `page_size` int, default 25\n"
+    assert not dm.coverage(sources, condensed).bad_defaults
+
+
+@pytest.mark.parametrize("sentence", ["Set `answer_on_bridge` to change the default ringback.",
+                                      "Set `answer_on_bridge` to replace the default `ringback`."])
+def test_prose_mentioning_default_after_a_field_is_not_a_stated_default(sentence):
+    assert _pilot_connect_bad(PILOT_CONNECT_CONDENSED + "\n" + sentence + "\n") == []
+
+
+def test_names_with_several_source_defaults_reject_a_third_value():
+    sources = ["- `page_size` (integer, optional, default: 50)\n", "- `page_size` (integer, optional, default: 25)\n"]
+    condensed = "## List\n\n- `page_size` int, default 50\n\n## Search\n\n- `page_size` int, default 25\n\n## Other\n\n- `page_size` int, default 99\n"
+    assert dm.coverage(sources, condensed).bad_defaults
 
 
 if __name__ == "__main__":

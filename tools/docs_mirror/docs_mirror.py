@@ -444,6 +444,19 @@ def _concrete_default(text: str) -> str | None:
 NEXT_ATTRIBUTE = re.compile(r",\s*(?=[\w ]+:)")
 
 
+def _property_path(line: Line, name: str) -> str:
+    """A documented property's path: its name, after the names of the list items it's
+    nested in when the name isn't already a path (a REST field under its parent object)."""
+    return _path(name) if "." in name else line.path
+
+
+def property_paths(md: str | list[Line]) -> list[str]:
+    """The paths of every property a page documents, in the order it documents them."""
+    paths = (_property_path(line, prop[0]) for line in (page_lines(md) if isinstance(md, str) else md)
+             if (prop := _property(line)))
+    return list(dict.fromkeys(paths))
+
+
 def extract_defaults(md: str | list[Line]) -> list[tuple[str, str]]:
     """(property path, concrete default) pairs. Descriptive defaults are skipped.
 
@@ -457,7 +470,7 @@ def extract_defaults(md: str | list[Line]) -> list[tuple[str, str]]:
             continue
         solid = line.solid
         if prop := _property(line):
-            current = _path(prop[0])
+            current = _property_path(line, prop[0])
             stated = (d := DEFAULT.search(prop[1])) and d.group(1)
         elif current and solid and solid[0].bold and solid[0].kind == "text" \
                 and solid[0].content.strip().lower() == "default:":
@@ -567,12 +580,6 @@ def _list_default(text: str) -> str | None:
     return listed
 
 
-# A default stated right after a mention of a field: "`timeout` (default 60)".
-ATTACHED_DEFAULT = re.compile(rf"\s*\(?\s*(?i:{DEFAULT_PHRASE.pattern})")
-# A number and a unit in code, `60 seconds`, which states the number.
-NUMBER_AND_UNIT = re.compile(r"`-?\d[\d,.]*\s+[A-Za-z]+`")
-
-
 @cache
 def _stated_values(line: str) -> tuple[str, ...]:
     """What a condensed line gives as a default, each time it says "default": a code span,
@@ -599,8 +606,7 @@ def _value_check(value: str):
     """A test for whether a stated value X (from _stated_values) is `value`. CONDENSING.md has
     the writer state a default as "default X", "(default: X)" or "defaults to X": X must be
     the source's value. Case matters, except in true, false, null and none; spacing doesn't;
-    a list compares item by item however its items are quoted. A code value of several words
-    is read like the source's (`60 seconds` is 60)."""
+    a list compares item by item however its items are quoted."""
     if value.lstrip().startswith("["):
         items = _items(value)
         return lambda x: _bracketed(x.strip().strip("`")) is not None and _items(x) == items
@@ -610,7 +616,7 @@ def _value_check(value: str):
     wanted = value.lower() if value.lower() in CASELESS else value
     def same(text: str | None) -> bool:
         return text is not None and (text.lower() if text.lower() in CASELESS else text) == wanted
-    return lambda x: same(_literal(x)) or (NUMBER_AND_UNIT.fullmatch(x) is not None and same(_concrete_default(x)))
+    return lambda x: same(_literal(x))
 
 
 def _endpoint(token: str) -> re.Pattern:
@@ -628,44 +634,77 @@ def _is_suffix(short: str, path: str) -> bool:
 
 def _concrete(stated: str) -> bool:
     """Whether a stated default that isn't the right value claims to be a value, rather than
-    describe one. A description reads like one: three or more words starting with a lowercase
-    word ("inherits top-level `timeout`", "inherited from Single mode"). A right value always
-    counts, even when it reads like that ("visa mastercard amex")."""
+    describe one. A description reads like one: three or more words, starting with a lowercase
+    word, with no number in it ("inherits top-level `timeout`", "inherited from Single mode").
+    "usually 30 seconds" is a claim."""
     words = stated.split()
-    return not (len(words) >= 3 and words[0][:1].islower()) and bool(words)
+    descriptive = len(words) >= 3 and words[0][:1].islower() and not re.search(r"\d", stated)
+    return bool(words) and not descriptive
 
 
-def _default_statements(path: str, lines: list[Line]) -> tuple[list[tuple[str, ...]], list[str], bool, list[str]]:
-    """Where a condensed file states the property's default.
+@dataclass
+class _Stated:
+    """What one condensed line says about defaults: the properties it's the own line of, the
+    values it states, and the defaults stated after a mention of a property."""
+    owners: frozenset[str]
+    values: tuple[str, ...]
+    attached: tuple[tuple[frozenset[str], str], ...]
 
-    Returns the values stated on each of its own lines that states one, the
-    defaults stated right after a mention of it elsewhere ("`timeout` (default 60)" in a
-    summary), whether it has own lines at all, and every line that names it. A line is the
-    property's own when it starts with the property's name, written out or completed by its
-    indented parents; only the most specific own lines count (`parallel[].timeout` over
-    `timeout`). A property with no parent path (its scope came from a heading) is described
-    by any line whose path ends in its name."""
-    describes = (lambda p: _is_suffix(path, p)) if "." not in path else (lambda p: _is_suffix(p, path))
 
-    def specificity(line: Line) -> int:
-        names = [n for n in (line.path, _path(line.lead.content) if line.lead else None) if n and describes(n)]
-        return max((n.count(".") + 1 for n in names), default=0)
+def _resolver(properties: list[str]):
+    """Maps a name written in a condensed file to the source properties it means: the
+    properties whose path ends with it, nearest first (`timeout` is connect.timeout, not
+    connect.parallel.timeout; `parallel[].timeout` is the latter). Among equally near ones, a
+    property under the page's root (the most common first segment, connect, and on a tie the
+    first one documented) wins, so a bare `realtime` is connect.realtime rather than
+    parallel[].realtime. `properties` is in document order."""
+    roots = [p.split(".")[0] for p in properties if "." in p]
+    root = max(dict.fromkeys(roots), key=roots.count) if roots else None
 
-    ranked = [(specificity(l), l) for l in lines]
-    best = max((n for n, _ in ranked), default=0)
-    if "." not in path:  # scope from a heading: no line is more its own than another
-        ranked = [(best if n else 0, l) for n, l in ranked]
-    own = [stated for n, l in ranked if n and n == best and (stated := _stated_values(l.text))]
-    attached, naming = [], []
-    for l in lines:
-        for i, token in enumerate(l.tokens):
-            if token.kind == "code" and (name := _path(token.content)) and describes(name):
-                if l.text not in naming:
-                    naming.append(l.text)
-                after = Line(l.tokens[i + 1:]).text
-                if l.lead is not token and ATTACHED_DEFAULT.match(after):
-                    attached.append(_stated_values(after)[0])
-    return own, attached, best > 0, naming
+    @cache
+    def resolve(name: str) -> frozenset[str]:
+        candidates = [p for p in properties if _is_suffix(name, p)]
+        if not candidates:
+            return frozenset()
+        depth = min(p.count(".") for p in candidates)
+        nearest = [p for p in candidates if p.count(".") == depth]
+        rooted = [p for p in nearest if p.split(".")[0] == root]
+        return frozenset(rooted or nearest)
+    return resolve
+
+
+def _names_loosely(line: Line, path: str) -> bool:
+    """Whether a line names the property by a trailing part of its path, either way round."""
+    return any(_is_suffix(name, path) or _is_suffix(path, name) for name in line.spans)
+
+
+def _read_statements(lines: list[Line], resolve) -> list[_Stated]:
+    """Each condensed line resolved once. A line is the own line of the property its lead
+    names: written out when the lead is already a path (`convo[].lang`), else completed by
+    the list items it's nested under. A default stated after a mention of another property,
+    right after it or in parentheses later in the same clause and before any other code,
+    belongs to that property ("only events in `call_state_events` are sent (default ['ended'])")."""
+    out = []
+    for line in lines:
+        lead = _path(line.lead.content) if line.lead else ""
+        owners = resolve(lead if "." in lead else line.path) if lead else frozenset()
+        attached = []
+        for i, token in enumerate(line.tokens):
+            if token.kind != "code" or token is line.lead or not (props := resolve(_path(token.content))):
+                continue
+            clause = ""
+            for following in line.tokens[i + 1:]:
+                if following.kind == "code":
+                    break
+                clause += following.content
+            phrase = DEFAULT_PHRASE.search(clause)
+            before = clause[:phrase.start()] if phrase else ""
+            # Right after the mention ("`timeout` (default 60)"), or in parentheses later in the
+            # same clause ("are sent (default ['ended'])"); not prose that merely says "default".
+            if phrase and not re.search(r";|\.\s", before) and (not before.strip("( ") or before.rstrip().endswith("(")):
+                attached.append((props, _stated_values(Line(line.tokens[i + 1:]).text)[0]))
+        out.append(_Stated(owners, _stated_values(line.text), tuple(attached)))
+    return out
 
 
 @dataclass
@@ -691,10 +730,12 @@ def coverage(sources: list[str], condensed: str, names: list[str] | None = None)
     names = names or [f"source {i + 1}" for i in range(len(sources))]
     wanted: dict[str, set[str]] = {"fields": set(), "values": set(), "endpoints": set(), "status": set()}
     defaults: set[tuple[str, str]] = set()
+    properties: list[str] = []  # in document order, for _resolver's tie-break
     report = Coverage()
     for name, src in zip(names, sources, strict=True):
         src_lines = page_lines(src)
         ids, src_defaults = extract_identifiers(src_lines), extract_defaults(src_lines)
+        properties += property_paths(src_lines)
         if not any(ids.values()) and not src_defaults:
             report.unchecked.append(name)
         for k, v in ids.items():
@@ -712,18 +753,32 @@ def coverage(sources: list[str], condensed: str, names: list[str] | None = None)
         else:
             report.missing[kind] = {t for t in tokens if not _word(t).search(prose)}
 
+    statements = _read_statements(lines, _resolver(list(dict.fromkeys(properties))))
+    values_of: dict[str, set[str]] = {}
+    for name, value in defaults:
+        values_of.setdefault(name, set()).add(value)
     for name, value in sorted(defaults):
         right = _value_check(value)
-        own, attached, has_own, naming = _default_statements(name, lines)
-        statements = own + [(x,) for x in attached]
-        named_right = any(right(x) for line in naming for x in _stated_values(line))
-        if "." not in name:  # scope from a heading: any of its own lines may be the one, else any naming line
-            ok = any(map(right, (x for stated in own for x in stated))) if own else named_right
-        elif statements:  # every place that states a value for it states the right one, and one does
-            ok = all(any(map(right, stated)) or not any(map(_concrete, stated)) for stated in statements) \
-                and any(map(right, (x for stated in statements for x in stated)))
-        else:  # its own lines give no value (a cross-reference can't vouch for it), or it has none
-            ok = not has_own and named_right
+        # When the sources give this name several defaults, each must appear and nothing else be stated.
+        checks = [_value_check(v) for v in sorted(values_of[name])]
+        right_for_some = lambda x, checks=checks: any(c(x) for c in checks)
+        own = [s.values for s in statements if name in s.owners and s.values]
+        stated = own + [(x,) for s in statements for props, x in s.attached if name in props]
+        has_own = any(name in s.owners for s in statements)
+        # Lines that name it by a trailing part of its path, whatever they resolve to: the
+        # fallback for a property no line is the own line of (`realtime` indented under a
+        # bullet that isn't code, for parallel[].realtime).
+        loosely = any(right(x) for line, s in zip(lines, statements) if _names_loosely(line, name) for x in s.values)
+        if has_own and not own:  # its own lines give no value; a cross-reference can't vouch for it
+            ok = False
+        elif len(values_of[name]) > 1:
+            ok = (any(right(x) for values in stated for x in values) or loosely) and \
+                all(any(map(right_for_some, values)) or not any(map(_concrete, values)) for values in stated)
+        elif stated:  # every place that states a value for it states the right one, and one does
+            ok = all(any(map(right, values)) or not any(map(_concrete, values)) for values in stated) \
+                and any(right(x) for values in stated for x in values)
+        else:
+            ok = loosely
         if not ok:
             report.bad_defaults.append((name, value))
     return report

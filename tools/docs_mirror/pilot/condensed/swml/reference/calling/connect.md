@@ -135,7 +135,7 @@ Asynchronous, best-effort HTTP: delivery can be delayed or fail silently (server
 
 ## Call state callbacks (`call_state_url`)
 
-POST with JSON when call state changes; only events in `call_state_events` are sent (default `ended`).
+POST with JSON when call state changes; only events in `call_state_events` are sent (default ['ended']).
 
 A call state URL can also get a `calling.call.connect` event: when the call running `connect` has its own call state URL (e.g. it was dialed with a `call_state_url`) and `connect` fails, SignalWire sends that URL a `calling.call.connect` event with `connect_state` = `failed`, regardless of `call_state_events`. Shape: see Connect Status Callbacks.
 
