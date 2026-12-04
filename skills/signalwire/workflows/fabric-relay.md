@@ -141,9 +141,9 @@ The WebSocket earns its keep when you need to *receive* events. To only send com
 ### Installation
 
 ```bash
-pip install signalwire
+pip install signalwire-sdk
 # or with uv:
-# uv pip install signalwire
+# uv pip install signalwire-sdk
 ```
 
 ### Basic Relay Application
@@ -151,57 +151,69 @@ pip install signalwire
 ```python
 #!/usr/bin/env -S uv run
 # /// script
-# dependencies = ["signalwire"]
+# dependencies = ["signalwire-sdk"]
 # ///
 
 import os
-from signalwire.relay.consumer import Consumer
+from signalwire.relay import RelayClient
 
-class MyRelayApp(Consumer):
-    def setup(self):
-        self.project = os.getenv('SIGNALWIRE_PROJECT_ID')
-        self.token = os.getenv('SIGNALWIRE_API_TOKEN')
-        self.contexts = ['office']  # Context to listen on
+client = RelayClient(
+    project=os.getenv('SIGNALWIRE_PROJECT_ID'),
+    token=os.getenv('SIGNALWIRE_API_TOKEN'),
+    contexts=['office'],
+)
 
-    async def on_incoming_call(self, call):
-        print(f"Incoming call from: {call.from_number}")
+@client.on_call
+async def handle_call(call):
+    caller = call.device.get('params', {}).get('from_number')
+    print(f"Incoming call from: {caller}")
 
-        # Answer the call
-        await call.answer()
+    await call.answer()
 
-        # Play greeting
-        await call.play_tts(text="Welcome to our office!")
+    # play returns when the platform accepts it
+    greeting = await call.play_tts(text='Welcome to our office!')
+    await greeting.wait()
 
-        # Collect input
-        result = await call.prompt(
-            type='digits',
-            text='Press 1 for sales, 2 for support',
-            max_digits=1
+    result = await call.prompt_tts(
+        'Press 1 for sales, 2 for support',
+        {'digits': {'max': 1}},
+    )
+    collected = await result.wait()
+    digits = collected.params.get('result', {}).get('params', {}).get('digits', '')
+
+    destinations = {
+        '1': '+15551111111',
+        '2': '+15552222222',
+    }
+    if digits in destinations:
+        # connect returns when accepted; wait until the bridge ends
+        await call.connect(devices=[[{
+            'type': 'phone',
+            'params': {
+                'to_number': destinations[digits],
+                'from_number': caller,
+            },
+        }]])
+        await call.wait_for(
+            'calling.call.connect',
+            predicate=lambda event: event.params.get('connect_state') in ('disconnected', 'failed'),
         )
+    else:
+        invalid = await call.play_tts(text='Invalid selection')
+        await invalid.wait()
+        await call.hangup()
 
-        # Route based on input
-        if result.digits == '1':
-            await call.connect([['+15551111111']])
-        elif result.digits == '2':
-            await call.connect([['+15552222222']])
-        else:
-            await call.play_tts(text="Invalid selection")
-            await call.hangup()
+@client.on_message
+async def handle_message(message):
+    print(f"Message from {message.from_number}: {message.body}")
 
-    async def on_incoming_message(self, message):
-        print(f"Message from {message.from_number}: {message.body}")
+    await client.send_message(
+        to_number=message.from_number,
+        from_number=message.to_number,
+        body=f"You said: {message.body}",
+    )
 
-        # Auto-reply
-        await message.reply(
-            text=f"You said: {message.body}"
-        )
-
-    async def ready(self):
-        print("Relay application is ready!")
-
-if __name__ == '__main__':
-    app = MyRelayApp()
-    app.run()
+client.run()
 ```
 
 ### Contexts
@@ -241,35 +253,56 @@ class OutboundCaller(Consumer):
 ### Call Control Methods
 
 ```python
-async def on_incoming_call(self, call):
-    # Answer
+from signalwire.relay import RelayClient
+
+client = RelayClient(
+    project='your-project-id',
+    token='your-api-token',
+    contexts=['default'],
+)
+
+@client.on_call
+async def handle_call(call):
     await call.answer()
 
-    # Play audio
-    await call.play_audio(url='https://example.com/audio.mp3')
+    # play returns when the platform accepts it
+    playback = await call.play_audio(url='https://example.com/audio.mp3')
+    await playback.wait()
 
-    # Text-to-speech
-    await call.play_tts(text="Hello from SignalWire", gender='female')
+    greeting = await call.play_tts(text='Hello from SignalWire', gender='female')
+    await greeting.wait()
 
-    # Collect DTMF
-    result = await call.prompt(
-        type='digits',
-        text='Enter your PIN',
-        max_digits=4,
-        timeout=10
+    result = await call.prompt_tts(
+        'Enter your PIN',
+        {'digits': {'max': 4, 'digit_timeout': 10}, 'initial_timeout': 10},
     )
-    print(f"User entered: {result.digits}")
+    collected = await result.wait()
+    digits = collected.params.get('result', {}).get('params', {}).get('digits', '')
+    print(f"User entered: {digits}")
 
-    # Record
-    recording = await call.record_async(max_length=120)
+    # record returns when accepted; stop, then read the URL from the finished event
+    recording = await call.record()
     await recording.stop()
-    print(f"Recording URL: {recording.url}")
+    event = await recording.wait()
+    if event.params.get('state') == 'finished':
+        print(f"Recording URL: {event.params['url']}")
 
-    # Connect to number
-    await call.connect([['+15551234567']])
+    caller = call.device.get('params', {}).get('from_number')
+    await call.connect(devices=[[{
+        'type': 'phone',
+        'params': {
+            'to_number': '+15551234567',
+            'from_number': caller,
+        },
+    }]])
+    await call.wait_for(
+        'calling.call.connect',
+        predicate=lambda event: event.params.get('connect_state') in ('disconnected', 'failed'),
+    )
 
-    # Hangup
     await call.hangup()
+
+client.run()
 ```
 
 ### Event Handlers
