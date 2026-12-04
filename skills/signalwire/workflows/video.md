@@ -13,7 +13,7 @@ Build video conferencing applications with SignalWire's Video API, supporting ro
 
 ## Create a Video Room and join it
 
-The room is the Resource. The server lists its address and issues a guest token for that address. The page signs in with the token and dials the address. All three REST calls accept a token with the **Voice**, **Messaging**, **Fax**, or **Video** permission. When phone callers join over Relay, the token also needs **Voice**.
+The room is the Resource. The server lists its address and issues a guest token for that address. The page signs in with the token and dials the address. All three REST calls accept a token with the **Calling**, **Messaging**, **Fax**, or **Video** permission. When phone callers join over Relay, the token also needs **Calling**.
 
 ### Create the room
 
