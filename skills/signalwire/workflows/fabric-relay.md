@@ -74,7 +74,7 @@ A Resource handles a call or message. An Address is how people and code reach it
 7. **SIP Credentials**: Username and password for SIP devices that register and place calls
 8. **SIP Gateways**: Connections from your Space to an external SIP network
 
-A SIP Address carries calls only. It is separate from a SIP Credential and a SIP Gateway. The URI is `sip:<user>@<YOUR_SPACE>-<domain>.dapp.signalwire.com`. The user defaults to `*`, and the REST API defaults the domain to `public`. An AI Agent added in the Dashboard can't take over an existing SIP Address.
+A SIP Address carries calls only. It is separate from a SIP Credential and a SIP Gateway. The URI is `sip:<user>@<sip-domain>.dapp.signalwire.com`. The user defaults to `*`, and the REST API defaults the domain to `public`. An AI Agent added in the Dashboard can't take over an existing SIP Address.
 
 ### Subscribers
 
@@ -541,7 +541,7 @@ for addr in response.json()["data"]:
 
 A Subscriber client lists the addresses it can reach at `GET /api/fabric/subscriber/addresses` and fetches one at `GET /api/fabric/subscriber/addresses/{id}`, with a Subscriber Access Token sent as a Bearer token. These routes reject a project API token. Those operations were previously served at `/api/fabric/addresses` and `/api/fabric/addresses/{id}`. The old paths still answer SAT requests with the same response. Pagination links on the list keep the old path. Both add `Deprecation: true` and a `Link` header naming `/api/fabric/subscriber/addresses` as the successor. No removal date is set.
 
-A SIP address's SIP domain is the Space name, a hyphen (two hyphens in some Spaces), and the Domain's name, or `public` or `private` for the built-in Domains. That label can be at most 63 characters. `POST /api/fabric/sip_addresses` and `PATCH /api/fabric/sip_addresses/{id}` return `422` with code `domain_too_long` on `context_id` when the Domain's name makes the label longer, unless this Space already uses that SIP domain. Another Space already using it returns `domain_not_available` on `context_id`.
+A SIP address's SIP domain is the Space name, `--` on a new domain and `-` on a domain the Space already uses, and the Domain's name, or `public` or `private` for the built-in Domains. A new SIP address in a Domain that already has addresses, including the public Domain, keeps the existing SIP domain. An existing domain keeps `-` until the Domain's name changes, and that change moves every SIP address in the Domain to `--`. That label can be at most 63 characters. `POST /api/fabric/sip_addresses` and `PATCH /api/fabric/sip_addresses/{id}` return `422` with code `domain_too_long` on `context_id` when the Domain's name makes the label longer, unless this Space already uses that SIP domain. Another Space already using it returns `domain_not_available` on `context_id`. Read the domain from `domain` (Domain Application, SIP profile) or `uri` (SIP address) instead of building it from the Space name and identifier or splitting it on a hyphen to get the Space name.
 
 ### RELAY event fields
 
