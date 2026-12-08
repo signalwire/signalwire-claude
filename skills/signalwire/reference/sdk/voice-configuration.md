@@ -414,7 +414,7 @@ agent.set_prompt_llm_params(
 )
 ```
 
-**Available Models:** `gpt-4o-mini` (default), `gpt-4.1-mini`, `gpt-5-mini`, `gpt-5-nano`, `gpt-5.4-mini`, `gpt-5.4-nano`, `gpt-5.6-luna`, `gpt-6-luna`, `gpt-oss-120b`, `gpt-oss-20b`. Any other name, including `gpt-4.1-nano`, runs as `gpt-4o-mini`. `reasoning_effort`, `verbosity`, `model@provider`, and `rescue_model` are in [Models](../../workflows/voice-ai.md#models).
+**Available Models:** `gpt-4o-mini` (default), `gpt-4.1-mini`, `gpt-5-mini`, `gpt-5-nano`, `gpt-5.4-mini`, `gpt-5.4-nano`, `gpt-5.6-luna`, `gpt-6-luna`. Any other name, including `gpt-4.1-nano`, runs as `gpt-4o-mini`. `reasoning_effort`, `verbosity`, and `rescue_model` are in [Models](../../workflows/voice-ai.md#models).
 
 ### set_post_prompt_llm_params()
 
