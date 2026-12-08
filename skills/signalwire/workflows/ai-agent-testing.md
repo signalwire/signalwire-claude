@@ -90,6 +90,14 @@ $ swaig-test my_agent.py --exec verify_identity \
     --call-data '{"from": "+15551234567", "to": "+15559876543"}'
 ```
 
+## SignalWire Test Details
+
+`swaig-test` validates functions without making calls. For behavior on real calls, read the call log that [set_post_prompt_url](ai-agent-debug-webhooks.md#post-prompt-url) delivers:
+
+- **Call log timing** - [Per-turn call log fields](ai-agent-debug-webhooks.md#per-turn-call-log-fields) define `acoustic_latency`, `function_latency`, `execution_latency`, interruption fields (`barged`, `barge_elapsed_ms`), and confidence scores tests use to judge responsiveness and recognition
+- **FunctionResult actions** - [FunctionResult Reference](../reference/sdk/function-result.md) documents the actions (transfer, hangup, set_global_data, etc.) and their structure in `result.to_dict()["action"]`
+- **Local testing** - [Testing with ngrok](ai-agent-sdk-basics.md#testing-with-ngrok) exposes a local agent so a SignalWire number can reach it for real call tests
+
 ## Unit Testing with pytest
 
 ### Basic Agent Test
