@@ -241,7 +241,7 @@ Docs: https://signalwire.com/docs/swml/reference/calling/live-transcribe. Guide:
 | `direction` | array, required | Legs to transcribe: `remote-caller`, `local-caller` |
 | `speech_engine` | string, `deepgram` | `deepgram` or `google` |
 | `ai_summary_prompt` | string | Prompt for the end-of-session summary only |
-| `ai_model` | string, `gpt-6-luna` | Model that writes the AI summaries. A name containing `gpt-6-luna`, `gpt-4o-mini`, `gpt-4.1-mini`, `gpt-oss-120b`, or `gpt-oss-20b`, in any case, selects that model. Any other value uses the default |
+| `ai_model` | string, `gpt-6-luna` | Model that writes the AI summaries. A name containing `gpt-6-luna`, `gpt-4o-mini`, or `gpt-4.1-mini`, in any case, selects that model. Any other value uses the default |
 | `hints` | array | Words or phrases that help recognition, such as product names or jargon. Empty strings are ignored |
 
 `action: stop` ends the session. `summarize` is the string `summarize` (the start webhook and the default on-demand prompt) or an object with optional `webhook` and `prompt`. `ai_summary: true` summarizes at session end with `ai_model`, and `ai_summary_prompt` applies only to that summary. `speech_timeout` and `vad_silence_ms` take an integer or a duration string on this method and on `live_translate`, and on Relay `start` and the REST Calling API for both.
