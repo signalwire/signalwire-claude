@@ -90,13 +90,13 @@ $ swaig-test my_agent.py --exec verify_identity \
     --call-data '{"from": "+15551234567", "to": "+15559876543"}'
 ```
 
-## SignalWire Test Details
+## Testing on a Real Call
 
-`swaig-test` validates functions without making calls. For behavior on real calls, read the call log that [set_post_prompt_url](ai-agent-debug-webhooks.md#post-prompt-url) delivers:
+`swaig-test` checks an agent without making calls. To test behavior on a real call:
 
-- **Call log timing** - [Per-turn call log fields](ai-agent-debug-webhooks.md#per-turn-call-log-fields) define `acoustic_latency`, `function_latency`, `execution_latency`, interruption fields (`barged`, `barge_elapsed_ms`), and confidence scores tests use to judge responsiveness and recognition
-- **FunctionResult actions** - [FunctionResult Reference](../reference/sdk/function-result.md) documents the actions (transfer, hangup, set_global_data, etc.) and their structure in `result.to_dict()["action"]`
-- **Local testing** - [Testing with ngrok](ai-agent-sdk-basics.md#testing-with-ngrok) exposes a local agent so a SignalWire number can reach it for real call tests
+- Reach the agent from a SignalWire number: [Testing with ngrok](ai-agent-sdk-basics.md#testing-with-ngrok) exposes a local agent.
+- Get the call log: [set_post_prompt_url](ai-agent-debug-webhooks.md#post-prompt-url) delivers it.
+- Judge the call from the [per-turn call log fields](ai-agent-debug-webhooks.md#per-turn-call-log-fields): `acoustic_latency` for the silence the caller heard, `execution_latency` for slow functions, `barged` for interruptions, and `confidence` for recognition.
 
 ## Unit Testing with pytest
 
