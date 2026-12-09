@@ -9,7 +9,7 @@ Four layers of control. Only the first one depends on the model cooperating:
 | Layer | Mechanism |
 |-------|-----------|
 | Guidance | Prompts and tool descriptions. Probabilistic. |
-| Tool scope | Each step lists its own tools. A tool that is not offered cannot be called. |
+| Tool scope | A step's tool list (`set_functions`, or `functions` in SWML) stays in effect until a later step sets a new one, so a step without one keeps the previous step's tools. A tool that is not offered cannot be called. |
 | Transition scope | `valid_steps` has three states: unset or null still offers `next_step` as `["next"]`; a non-empty list offers only those names; `[]` is deny-all and removes `next_step`. Leave `set_valid_contexts` unset so `change_context` is not offered (see [Gotchas](#gotchas)). These lists only constrain what the model is offered. A `change_step` or `change_context` action from a function can still jump to any existing step or context, and a gather `completion_action` can still move to any step. |
 | Execution authority | The handler checks real state, then commits. The model can ask. Code decides. |
 
