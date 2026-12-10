@@ -653,6 +653,8 @@ CMD ["python", "relay_app.py"]
 **Key Insight:** Subscribers can be deleted immediately after use if only needed temporarily.
 
 ```python
+import uuid
+
 def create_temporary_subscriber(name, duration_minutes=60):
     """Create subscriber for temporary use (e.g., support call)"""
 
@@ -661,7 +663,7 @@ def create_temporary_subscriber(name, duration_minutes=60):
         f"{space_url}/api/fabric/resources/subscribers",
         auth=HTTPBasicAuth(project_id, api_token),
         json={
-            "email": f"temp_{name}_{int(time.time())}@example.com",
+            "email": f"temp_{uuid.uuid4().hex}@example.com",
             "display_name": f"Temporary - {name}",
             "password": generate_secure_password(),
             "time_zone": "America/New_York"
