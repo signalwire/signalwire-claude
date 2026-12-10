@@ -103,7 +103,7 @@ sections:
 
 Configure this URL in your phone number settings or pass as `url` parameter when making calls.
 
-### Option 2: Relay SDK (Inline SWML)
+### Option 2: Relay SDK
 
 Answer the call in a Relay client and play the greeting. `play` returns when the platform accepts it, so wait for playback to finish:
 

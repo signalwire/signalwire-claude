@@ -198,6 +198,8 @@ async def handle_call(call):
             'calling.call.connect',
             predicate=lambda event: event.params.get('connect_state') in ('disconnected', 'failed'),
         )
+        # the caller stays on the line after the other party hangs up
+        await call.hangup()
     else:
         invalid = await call.play_tts(text='Invalid selection')
         await invalid.wait()
@@ -253,6 +255,7 @@ class OutboundCaller(Consumer):
 ### Call Control Methods
 
 ```python
+import asyncio
 from signalwire.relay import RelayClient
 
 client = RelayClient(
@@ -280,8 +283,11 @@ async def handle_call(call):
     digits = collected.params.get('result', {}).get('params', {}).get('digits', '')
     print(f"User entered: {digits}")
 
-    # record returns when accepted; stop, then read the URL from the finished event
+    # record returns when accepted; let the caller speak, then stop and read the URL
     recording = await call.record()
+    notice = await call.play_tts(text='Please say your name')
+    await notice.wait()
+    await asyncio.sleep(3)
     await recording.stop()
     event = await recording.wait()
     if event.params.get('state') == 'finished':
