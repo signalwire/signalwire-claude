@@ -87,9 +87,13 @@ Rotate via the Dashboard **Reset** button, or the API. Either one promotes the p
 POST https://{space}.signalwire.com/api/projects/{id}/signing-key/rotate
 ```
 
-Docs: `/docs/apis/rest/projects/rotate-signing-key`. **The new key takes about a minute to become active.** Until then, requests can still arrive signed with the old key. Calls already in progress keep signing with the old key until they end. Accept either key until the new key is active and those calls have finished, then drop the old one. A project created before the `swpsk_` format can receive a `PSK_` key from its first rotation.
+Docs: `/docs/apis/rest/projects/rotate-signing-key`. **The new key takes about a minute to become active.** Until then, requests can still arrive signed with the old key. Calls already in progress keep signing with the old key until they end. A project created before the `swpsk_` format can receive a `PSK_` key from its first rotation.
 
-A create-project response includes `signing_key` once. Later requests do not return it, so capture it from that response. The rotate response is the other time the API returns the key.
+Code that verifies signatures by hand should accept either key until the new key is active and every call that started before then has ended, then drop the old one. A Server SDK agent holds one signing key and can't accept both while requests are still signed with the old key. It answers `403` to a request signed with the other key. It reads the key at startup, so switching means restarting it. After the restart, calls that began before it can have their later function calls and their post-prompt summary rejected until they end, and for about a minute requests from new calls can be rejected too.
+
+Rotate when few calls are active. In the Dashboard, select **Show**, then **Reset**, and copy the new key from the confirmation before **Proceed to Reset**. The rotate API returns the new key only in that response, after the rotation, and not again, so have the restart ready before you call it. Right after either rotation, set the new key in `SIGNALWIRE_SIGNING_KEY`, or wherever you pass it, and restart every replica.
+
+A create-project response includes `signing_key`. Getting, listing, or updating the project does not return it, so capture it from that response or read it later in the Dashboard under **Show**.
 
 ## Content Redaction
 
