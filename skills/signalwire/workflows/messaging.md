@@ -27,7 +27,7 @@ Until the agent is `launched`, it can reach only those test devices. Send does n
 
 `to` must be a US number. Canada, US territories such as Puerto Rico, and every other country are rejected with `rcs_recipient_country_not_supported`.
 
-Send `body` for plain text or `content` for rich content, not both. `body` holds up to 3072 characters; an emoji or other character outside the Basic Multilingual Plane counts as two. A longer `body` is a `422` with `character_limit_exceeded`. `media` and `message_type` are not supported; send a file as `content` with `type: media`. `status_callback` and `custom_variables` work the same way as for SMS.
+Send `body` for plain text or `content` for rich content, not both. `body` holds up to 3072 characters. A character outside the Basic Multilingual Plane counts as two, so most single emoji count as two, and an emoji built from several characters (a skin tone, a flag, a family) counts every part. A longer `body` is a `422` with `character_limit_exceeded`. `media` and `message_type` are not supported; send a file as `content` with `type: media`. `status_callback` and `custom_variables` work the same way as for SMS.
 
 ```json
 {
