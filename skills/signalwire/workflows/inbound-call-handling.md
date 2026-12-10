@@ -103,24 +103,26 @@ sections:
 
 Configure this URL in your phone number settings or pass as `url` parameter when making calls.
 
-### Option 2: Relay SDK (Inline SWML)
+### Option 2: Relay SDK
 
-Send SWML directly via Relay WebSocket:
+Answer the call in a Relay client and play the greeting. `play` returns when the platform accepts it, so wait for playback to finish:
 
 ```python
-from signalwire.relay.consumer import Consumer
+from signalwire.relay import RelayClient
 
-class MyConsumer(Consumer):
-    async def on_incoming_call(self, call):
-        swml = {
-            "version": "1.0.0",
-            "sections": {
-                "main": [
-                    {"play": {"url": "say:Hello from Relay"}}
-                ]
-            }
-        }
-        await call.send_swml(swml)
+client = RelayClient(
+    project="your-project-id",
+    token="your-api-token",
+    contexts=["default"],
+)
+
+@client.on_call
+async def handle_call(call):
+    await call.answer()
+    greeting = await call.play_tts(text="Hello from Relay")
+    await greeting.wait()
+
+client.run()
 ```
 
 ### Option 3: Dashboard (Serverless)
