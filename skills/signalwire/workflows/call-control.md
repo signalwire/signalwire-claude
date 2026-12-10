@@ -125,7 +125,7 @@ Recording URL sent to webhook when call ends.
 - `initial_timeout`: Seconds after the beep with no speech. SWML and Relay only
 - `status_url`: URL for `calling.call.record` events
 
-When `params.state` is `finished`, `params` includes `url`, `duration`, `size`, and `recording_id`. `no_input` means the caller left no message. A `calling.error` event has no `state`. Instructions after `record` can read `record_url`, which is set even when the caller left nothing, so check the event state before treating the file as a message. The file is also under **Storage** > **Recordings**, at `https://files.signalwire.com/<SPACE_ID>/<PROJECT_ID>/recordings/<RECORDING_ID>.wav`. Anyone who has that URL can fetch it, whatever the Media URL protection setting says. The setting only applies when you fetch a recording through the REST API, so keep the URL private.
+When `params.state` is `finished`, `params` includes `url`, `duration`, `size`, and `recording_id`. `no_input` means the caller left no message. A `calling.error` event has no `state`. Instructions after `record` can read `record_url`, which is set even when the caller left nothing, so check the event state before treating the file as a message. The file is also under **Storage** > **Recordings**, at `https://files.signalwire.com/<SPACE_ID>/<PROJECT_ID>/recordings/<RECORDING_ID>.wav`. Anyone who has that URL can fetch it, whatever the Media URL protection setting says. The setting applies only to downloads through the REST API and from **Storage** > **Recordings**, so keep the URL private.
 
 On Relay, `record` returns when the command is accepted. Wait on the recording until the message ends. The URL is on that event when `state` is `finished`, and `no_input` means no message.
 
@@ -1057,7 +1057,7 @@ sections:
       - transfer: { dest: voicemail }
 ```
 
-When the forward connects, the call ends when either side hangs up, and no message is recorded. The caller hears the voicemail greeting when nobody answers, the line is busy, or the call is declined. If the dialed phone sends the call to its own voicemail before `timeout`, shorten `timeout` so your greeting plays first.
+When the forward connects and the caller hangs up, the call ends. When the callee hangs up first, SWML runs the next instruction with `connect_result` set to `connected`, so hang up there, as the example above does, or the caller reaches the voicemail steps after a finished call. The caller hears the voicemail greeting when nobody answers, the line is busy, or the call is declined. If the dialed phone sends the call to its own voicemail before `timeout`, shorten `timeout` so your greeting plays first.
 
 ## Anti-Patterns to Avoid
 
