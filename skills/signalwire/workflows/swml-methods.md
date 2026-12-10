@@ -715,9 +715,9 @@ Docs: https://signalwire.com/docs/swml/reference/calling/execute-rpc. Send call 
 | Property | Type / Default | Description |
 |----------|----------------|-------------|
 | `method` | string, required | Command to run |
-| `call_id` | string | Call to send the command to. Most commands need it. Omit it for `dial`, which can't target an existing call |
+| `call_id` | string | Call to send the command to. Every command except `dial` needs it. Omit it for `dial`, which starts a new call and can't target an existing one |
 | `node_id` | string, optional | Node handling the target call, as reported in that call's events. SignalWire finds the call from `call_id` when this is omitted |
-| `params` | object, optional | Command parameters. For every command except `dial`, the same `params` as that command on Send call commands. For `dial`, pass `devices` (the new call's destination) and, optionally, `dest_swml` (SWML document or URL run on the new call when it's answered) |
+| `params` | object, optional | Command parameters. For every command except `dial`, the same `params` as that command on Send call commands. For `dial`, pass `devices` (the new call's destination) and, optionally, `dest_swml` (SWML document or URL run on the new call when it's answered); `dial` also accepts the other optional Relay `calling.dial` params, such as `tag`, `timeout`, `max_price_per_minute`, and `send_digits` |
 
 Variable references anywhere in `execute_rpc`, including inside `params`, are expanded before the command is sent.
 
