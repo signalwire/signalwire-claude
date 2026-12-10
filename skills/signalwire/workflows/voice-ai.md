@@ -185,7 +185,7 @@ If the agent interrupts callers or leaves dead air, that is the knob — see [Tu
 
 Speech recognition reports the language of each caller turn. On a change, the model is told the new language and the voice switches to that language's entry. The prompt does not need to name languages.
 
-With the default recognizer (Deepgram `nova-3`), detection covers the languages Deepgram lists for nova-3 multilingual code-switching, not only `en`, `es`, `fr`, `de`, `hi`, `ru`, `pt`, `ja`, `it`, and `nl`. Multilingual mode does not start, and the agent speaks a single English voice, when a code in `allowed` or `languages` is one the recognizer does not support, or when the `default` entry has no voice (with no `default` entry, the first listed language is checked instead).
+With the default recognizer, detection covers more languages than `en`, `es`, `fr`, `de`, `hi`, `ru`, `pt`, `ja`, `it`, and `nl`; the SignalWire docs don't list the full set. Multilingual mode does not start, and the agent speaks a single English voice, when a code in `allowed` or `languages` is one the recognizer does not support, or when the `default` entry has no voice (with no `default` entry, the first listed language is checked instead).
 
 **They are mutually exclusive.** Per the docs: *"`multilingual` and `languages` are mutually exclusive. If both are set, SignalWire uses `multilingual` and ignores `languages` entirely."* Setting both does not merge them and does not error — `languages` is simply dropped. This is the first thing people get wrong.
 
