@@ -171,7 +171,7 @@ def define_tool(
 - `parameters` - JSON Schema for function parameters
 - `secure` - Require token validation
 - `fillers` - Per-language phrases to say while processing, `{"en-US": ["..."]}`
-- `wait_file` - Audio URL to play while the function runs. Plays once unless `wait_file_loops` says otherwise, and stops when the function returns
+- `wait_file` - Audio URL to play while the function runs. Plays once unless `wait_file_loops` says otherwise, and stops when the function returns. If a filler is still playing then and the file hasn't ended, the file keeps playing under it until the filler finishes or the agent starts its reply
 - `wait_file_loops` - How many more times to replay `wait_file` after it first finishes. Omitted or `0` plays once. `-1` or `"endless"` replays until the function returns
 
 **Example:**
