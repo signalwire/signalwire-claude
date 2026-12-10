@@ -192,8 +192,8 @@ class ReceptionistAgent(AgentBase):
 # Add language with specific voice
 agent.add_language("English", "en-US", "rime.spore")
 
-# A second language is another fixed voice, not an answer in the caller's language.
-# Answering in the caller's language needs set_multilingual() in Python or setMultilingual() in TypeScript (ai.multilingual). code "multi" turns on code-switching mode and still uses this entry's one voice.
+# Another add_language entry is another listed language. The agent opens in the first and is told to switch only when the caller asks; the switch is the model's decision and is not enforced. The voice and recognition code change with it.
+# Per-turn detection, and a voice per detected language, need set_multilingual() in Python or setMultilingual() in TypeScript (ai.multilingual). code "multi" is code-switching recognition in that entry's one voice and does not move to another entry.
 agent.add_language("English", "en-US", "rime.spore")
 agent.add_language("Spanish", "es-MX", "rime.spore")
 
@@ -217,7 +217,7 @@ For complete voice configuration (fillers, pronunciation, hints), see: [referenc
 
 ### Multi-Language Support
 
-`add_language` builds `languages`: each entry is one voice. `code` `"multi"` turns on code-switching mode, and the agent still answers in that entry's voice. Outside that mode, `multi` is an ordinary language code. To answer in the caller's language, call `set_multilingual()` in Python or `setMultilingual()` in TypeScript (`ai.multilingual`, mutually exclusive with `languages`).
+`add_language` builds `languages`: each entry is one voice. The agent opens in the first entry and is told to switch to another listed language only when the caller asks; the switch is the model's decision and is not enforced. The voice and the recognition code change with it. `code` `"multi"` is code-switching recognition in that entry's one voice and does not move to another entry. Outside that mode, `multi` is an ordinary language code. Per-turn detection is `set_multilingual()` in Python or `setMultilingual()` in TypeScript (`ai.multilingual`, mutually exclusive with `languages`). See [Voice AI](voice-ai.md#multi-language-support).
 
 **Example:**
 
@@ -226,7 +226,7 @@ class MultilingualAgent(AgentBase):
     def __init__(self):
         super().__init__(name="multilingual")
 
-        # Fixed voices. This does not switch the reply language to the caller.
+        # Opens in the first language and is told to switch to another listed language only when the caller asks; the switch is the model's decision and is not enforced.
         self.add_language("English", "en-US", "rime.spore")
         self.add_language("Spanish", "es-MX", "rime.spore")
         self.add_language("French", "fr-FR", "rime.spore")
