@@ -630,12 +630,12 @@ def lambda_handler(event, context):
 
 ```
 ${args.param}              # Function argument (URL, params, body, fallback output, top-level expressions)
-${input.args.param}        # Function argument (webhook output, webhook expressions, foreach)
+${input.args.param}        # Function argument (webhook output, webhook expressions, foreach). ${args.param} expands to nothing there
 ${enc:args.param}          # URL-encoded argument
 ${lc:args.param}           # Lowercase argument
 ${fmt_ph:args.phone}       # Format as phone number
 ${field}                   # Webhook response field at the root (webhook output, webhook expressions, foreach)
-${arr[0]}                  # Array element in the webhook response (webhook output, webhook expressions, foreach)
+${array[0].field}          # Element of a JSON array response (webhook output, webhook expressions, foreach)
 ${global_data.key}         # Global session data
 ${meta_data.key}           # Call metadata
 ${env.VAR_NAME}            # Environment variable
