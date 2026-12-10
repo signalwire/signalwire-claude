@@ -95,7 +95,7 @@ $ swaig-test my_agent.py --exec verify_identity \
 `swaig-test` checks an agent without making calls. To test behavior on a real call:
 
 - Reach the agent from a SignalWire number: [Testing with ngrok](ai-agent-sdk-basics.md#testing-with-ngrok) exposes a local agent.
-- Get the call log: [set_post_prompt_url](ai-agent-debug-webhooks.md#post-prompt-url) delivers it.
+- Get the call log: [set_post_prompt_url](ai-agent-debug-webhooks.md#post-prompt-url) delivers it. The SDK sends that URL only when a post-prompt is set, so also call `set_post_prompt()`.
 - Judge the call from the [per-turn call log fields](ai-agent-debug-webhooks.md#per-turn-call-log-fields): `acoustic_latency` for the silence the caller heard, `execution_latency` for slow functions, `barged` for interruptions, and `confidence` for recognition.
 
 ## Unit Testing with pytest
