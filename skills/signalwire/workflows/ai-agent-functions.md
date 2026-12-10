@@ -881,7 +881,7 @@ functions:
           method: POST
           headers:
             Authorization: "Basic <base64-encoded-credentials>"
-          body:
+          params:
             query_string: "${args.question}"
             document_id: "your-document-id"
           output:

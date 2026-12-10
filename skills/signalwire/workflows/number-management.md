@@ -298,18 +298,20 @@ def configure_business_number(number_sid):
     """Configure a number for business use"""
 
     config = {
-        "friendly_name": "Main Business Line",
+        "name": "Main Business Line",
 
-        # Voice configuration
-        "voice_url": "https://api.example.com/swml/main-menu",
-        "voice_method": "GET",
-        "voice_fallback_url": "https://api.example.com/swml/fallback",
-        "status_callback": "https://api.example.com/webhooks/call-status",
+        # Voice configuration. call_request_* applies when call_handler is laml_webhooks.
+        "call_handler": "laml_webhooks",
+        "call_request_url": "https://api.example.com/swml/main-menu",
+        "call_request_method": "GET",
+        "call_fallback_url": "https://api.example.com/swml/fallback",
+        "call_status_callback_url": "https://api.example.com/webhooks/call-status",
 
-        # Messaging configuration
-        "sms_url": "https://api.example.com/webhooks/incoming-sms",
-        "sms_method": "POST",
-        "sms_fallback_url": "https://api.example.com/webhooks/sms-fallback"
+        # Messaging configuration. message_request_* applies when message_handler is laml_webhooks.
+        "message_handler": "laml_webhooks",
+        "message_request_url": "https://api.example.com/webhooks/incoming-sms",
+        "message_request_method": "POST",
+        "message_fallback_url": "https://api.example.com/webhooks/sms-fallback"
     }
 
     response = requests.put(
@@ -362,7 +364,7 @@ address_response = requests.post(
     f"{space_url}/api/relay/rest/addresses",
     auth=HTTPBasicAuth(project_id, api_token),
     json={
-        "label": "Office Address",
+        "label": "Acme Corp",
         "first_name": "Acme",
         "last_name": "Corp",
         "street_number": "123",
@@ -385,7 +387,7 @@ requests.post(
 )
 ```
 
-**IMPORTANT**: `e911_status` starts as `pending` and becomes `active` once the carrier confirms, typically within a few minutes. Poll the number. Status changes do not send a webhook.
+**IMPORTANT**: `e911_status` starts as `pending` and becomes `active` once the carrier confirms, typically within a few minutes, or `failed` if the carrier doesn't confirm it. Poll the number, and check the address if it reads `failed`. Status changes do not send a webhook.
 
 ## Caller ID
 
@@ -401,7 +403,7 @@ response = requests.post(
 )
 ```
 
-**Note**: A new name is reviewed before callers see it. After approval it is the number's `cnam`. Propagation takes up to 48 hours. The normalized name is at most 15 characters. Updating the phone number's `name` only renames it in your project.
+**Note**: A new name is reviewed before callers see it. The response's `status` starts as `pending` and moves to `approved`, `rejected`, or `failed` (or `in_review` while it waits for a manual decision); poll `GET /api/relay/rest/phone_numbers/{id}/cnam` to follow it. After approval it is the number's `cnam`. Propagation takes up to 48 hours. SignalWire trims the name, collapses whitespace, and uppercases it; the result must be at most 15 characters, start with a letter or digit, and contain only letters, digits, spaces, and `& ' . , -`, or the request returns `422`. Updating the phone number's `name` only renames it in your project.
 
 ### STIR/SHAKEN attestation
 
@@ -905,7 +907,7 @@ def setup_business_number(phone_number, campaign_id=None):
         f"{space_url}/api/relay/rest/addresses",
         auth=HTTPBasicAuth(project_id, api_token),
         json={
-            "label": "Office Address",
+            "label": "Acme Corp",
             "first_name": "Acme",
             "last_name": "Corp",
             "street_number": "123",
