@@ -165,7 +165,7 @@ If the agent interrupts callers or leaves dead air, that is the knob — see [Tu
 
 ### Multi-Language Support
 
-`languages` is a fixed set: each entry has one voice. The agent opens in the first entry's language and switches to another listed language only when the caller asks. The voice and the code speech recognition listens for change with that entry.
+`languages` is a fixed set: each entry has one voice. The agent opens in the first entry's language and is told to switch to another listed language only when the caller asks; the switch is the model's decision and is not enforced. When it switches, the voice and the speech recognition language change with that entry.
 
 `code: multi` turns on code-switching recognition for that entry. The agent still answers in that entry's single voice and does not move to another entry, so use it as the only `languages` entry. Outside that mode, `multi` is an ordinary language code. Answering in the language of each turn requires `ai.multilingual`.
 
@@ -185,7 +185,7 @@ If the agent interrupts callers or leaves dead air, that is the knob — see [Tu
 
 Speech recognition reports the language of each caller turn. On a change, the model is told the new language and the voice switches to that language's entry. The prompt does not need to name languages.
 
-With the default recognizer, that detection covers `en`, `es`, `fr`, `de`, `hi`, `ru`, `pt`, `ja`, `it`, and `nl`. A code in `allowed` or `languages` that the recognizer does not support, or no voice on the `default` entry and none on the first listed language, means multilingual mode does not start and the agent speaks a single English voice.
+With the default recognizer (Deepgram `nova-3`), detection covers the languages Deepgram lists for nova-3 multilingual code-switching, not only `en`, `es`, `fr`, `de`, `hi`, `ru`, `pt`, `ja`, `it`, and `nl`. Multilingual mode does not start, and the agent speaks a single English voice, when a code in `allowed` or `languages` is one the recognizer does not support, or when the `default` entry has no voice (with no `default` entry, the first listed language is checked instead).
 
 **They are mutually exclusive.** Per the docs: *"`multilingual` and `languages` are mutually exclusive. If both are set, SignalWire uses `multilingual` and ignores `languages` entirely."* Setting both does not merge them and does not error — `languages` is simply dropped. This is the first thing people get wrong.
 
