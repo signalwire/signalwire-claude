@@ -74,7 +74,7 @@ SWML documents define call flows, including AI agents (the `ai` method), and SWA
 | Placing outbound calls | [Outbound Calling](workflows/outbound-calling.md) |
 | Answering calls: IVRs, menus, routing, voicemail | [Inbound Call Handling](workflows/inbound-call-handling.md) |
 | Transferring, recording, conferencing, or forwarding a live call | [Call Control](workflows/call-control.md) |
-| Looking up a SWML method: queuing, conferencing, AMD, fax, transcription, streaming, taps, payment, control flow, Messaging SWML (`reply` to SMS, MMS, and RCS), variable syntax | [SWML Methods](workflows/swml-methods.md) |
+| Looking up a SWML method: queuing, conferencing, AMD, fax, transcription, streaming, taps, payment, control flow, Messaging SWML (`reply` to SMS, MMS, WhatsApp, and RCS), variable syntax | [SWML Methods](workflows/swml-methods.md) |
 | Building a voice AI agent (start here) | [Voice AI](workflows/voice-ai.md) |
 | Deciding what code controls and what the prompt guides, carrying context across handoffs, or putting a slow reasoning model behind a tool | [Patterns](workflows/ai-agent-patterns.md), [Slow reasoning behind a tool](workflows/ai-agent-patterns.md#slow-reasoning-behind-a-tool) |
 | Starting an agent with the Agents SDK | [SDK Basics](workflows/ai-agent-sdk-basics.md) |
