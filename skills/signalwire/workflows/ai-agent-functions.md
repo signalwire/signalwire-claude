@@ -85,25 +85,32 @@ sections:
         prompt:
           text: "You are a banking assistant. Help customers check balances and transfer funds."
         post_prompt_url: "https://example.com/summary"
-        functions:
-          - name: "check_balance"
-            purpose: "Check the balance of a customer's account"
-            arguments:
-              - name: "account_number"
-                type: "string"
-                description: "The customer's account number"
-          - name: "transfer_funds"
-            purpose: "Transfer funds between accounts"
-            arguments:
-              - name: "from_account"
-                type: "string"
-                description: "Source account number"
-              - name: "to_account"
-                type: "string"
-                description: "Destination account number"
-              - name: "amount"
-                type: "number"
-                description: "Amount to transfer in dollars"
+        SWAIG:
+          functions:
+            - function: "check_balance"
+              description: "Check the balance of a customer's account"
+              web_hook_url: "https://example.com/swaig"
+              parameters:
+                type: object
+                properties:
+                  account_number:
+                    type: string
+                    description: "The customer's account number"
+            - function: "transfer_funds"
+              description: "Transfer funds between accounts"
+              web_hook_url: "https://example.com/swaig"
+              parameters:
+                type: object
+                properties:
+                  from_account:
+                    type: string
+                    description: "Source account number"
+                  to_account:
+                    type: string
+                    description: "Destination account number"
+                  amount:
+                    type: number
+                    description: "Amount to transfer in dollars"
 ```
 
 ### Pattern 3: Flask SWAIG Endpoint
@@ -474,10 +481,10 @@ def get_balance(self, args, raw_data):
 
 ```yaml
 functions:
-  - name: payment_function
-    metadata_token: "payments_only"
-  - name: account_lookup
-    metadata_token: "general"
+  - function: payment_function
+    meta_data_token: "payments_only"
+  - function: account_lookup
+    meta_data_token: "general"
 ```
 
 Functions can only access metadata matching their token.
@@ -876,8 +883,8 @@ For more webhook testing patterns, see: [Webhooks & Events](webhooks-events.md)
 
 ```yaml
 functions:
-  - name: lookup_info
-    purpose: "Get information from knowledge base"
+  - function: lookup_info
+    description: "Get information from knowledge base"
     data_map:
       webhooks:
         - url: "https://api.signalwire.com/api/datasphere/search"
