@@ -81,11 +81,11 @@ After that list, the platform tries `set_fallback_voice()`, then its own last re
 
 Each takes one `engine.voice:model` voice, or a list of up to 8. `None` clears the setting. A one-item list stays a list.
 
-The platform tries voices in this order: the language's own voice or list, the agent's voice for a language that has none, the fallback list, and the platform's own last resort.
+The platform tries voices in this order: the language's own voice or list, the fallback list, and the platform's own last resort.
 
-- `set_agent_voice(voice)` sets the `ai` verb's own `voice`. A language added with no voice of its own uses it.
+- `set_agent_voice(voice)` sets the `ai` verb's own `voice`. The platform uses it only when the agent has no languages and isn't multilingual. It is not a fallback for a language: a language with no voice of its own, and none from `set_default_voice()`, isn't added.
 - `set_fallback_voice(voice)` sets `fallback_voice`. Those voices are tried once the language's voices, or the agent's, have all failed.
-- `set_default_voice(voice)` fills every voice field the agent leaves empty, including a multilingual language with no voice. A voice the agent sets with `set_agent_voice()`, `add_language()`, or `set_multilingual()` takes precedence. A mapping from language codes to a voice or a list uses a `"default"` entry for the rest. The platform matches a language by its exact code, then by its base language (`es` for `es-MX`), then by `"default"`. When the agent has no multilingual languages of its own, the mapping's languages become them. The SDK sets the SWML variable `default_voice` with a `set` verb just before the `ai` verb.
+- `set_default_voice(voice)` fills the voices the agent leaves empty: its own voice when it has no languages, a language with no voice, and a multilingual language with no voice. It doesn't fill `fallback_voice` or a `change_voice()`. A voice the agent sets with `set_agent_voice()`, `add_language()`, or `set_multilingual()` takes precedence. A mapping from language codes to a voice or a list uses a `"default"` entry for the rest. The platform matches a language by its exact code, then by its base language (`es` for `es-MX`), then by `"default"`. When the agent is multilingual but lists no languages of its own, the mapping's languages become them; `default_voice` alone doesn't make the agent multilingual. The SDK sets the SWML variable `default_voice` with a `set` verb just before the `ai` verb.
 
 ```python
 agent.add_language("English", "en-US", ["elevenlabs.rachel:eleven_flash_v2_5", "cartesia.kurt"])

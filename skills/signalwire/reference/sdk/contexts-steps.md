@@ -174,7 +174,7 @@ Restrict which functions are available in this step.
 
 Set `functions` on every step. Pass `[]` (or `"none"`) when the step should have no user tools. Internal tools such as `next_step` and `gather_submit` remain. A step that omits the list keeps the previous step's tools.
 
-When the model calls a tool this list doesn't offer, or one the agent doesn't have, the platform says nothing ran, which steps offer the tool, and which tools are available now. `set_unavailable_function_response(text)` replaces that text. It can use `${function}`, `${tools}`, and `${steps}`. To name a platform function such as `end_call` in this list under your own description, register it with `define_native_tool()`.
+When the model calls a tool this list doesn't offer, or one the agent doesn't have, the platform says nothing ran, which steps offer the tool, and which tools are available now. `set_unavailable_function_response(text)` replaces that text. It can use `${function}`, `${tools}`, and `${steps}`. To name a platform function such as `check_time` in this list under your own description, register it with `define_native_tool()`.
 
 ```python
 # Specific functions only
@@ -186,7 +186,7 @@ step.set_functions([])
 
 ### set_history()
 
-Control what the model still sees when this step is entered. The mode applies when the step's instructions are injected, before the next request to the model, and governs everything that came before. It does not affect this step's own turns. Nothing is deleted from the call log. `Context.set_history()` sets the default for every step. A step's `set_history()` overrides it. Anything other than these five modes raises `ValueError`.
+Control what the model still sees when this step is entered. The mode applies when the step's instructions are injected, before the next request to the model, and governs everything that came before. The same pass runs again before each gather question after the first, and when the step is entered again, so under `spoken`, `hide`, and `isolate` it then reaches this step's own earlier turns too. Nothing is deleted from the call log. `Context.set_history()` sets the default for every step. A step's `set_history()` overrides it. Anything other than these five modes raises `ValueError`.
 
 | Mode | Earlier step instructions | Earlier tool calls and results | Earlier spoken turns |
 |------|---------------------------|--------------------------------|----------------------|
@@ -308,7 +308,7 @@ Configure behavior when entering this context:
 context.set_consolidate(True)      # Summarize conversation on entry
 context.set_full_reset(True)       # Replace system prompt entirely
 context.set_user_prompt("Let's continue with your billing question.")
-context.set_isolated(True)         # On change_context, drop every entry except the base system prompt. A reset runs instead of that truncation.
+context.set_isolated(True)         # On change_context, drop every entry except the base system prompt
 ```
 
 ### set_post_prompt()

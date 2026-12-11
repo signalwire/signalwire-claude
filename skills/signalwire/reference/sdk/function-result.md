@@ -230,7 +230,7 @@ Any other value raises `ValueError`. After a refused gate turns chaining off, re
 
 Update AI runtime settings for later turns. Each key you name replaces its current value. Every other setting keeps its value, including any the prompt set. A key the model doesn't take is ignored. A key can't be removed: set it to the value you want, such as the model's default.
 
-`set_end_of_speech_timeout()` and `set_speech_event_timeout()` take milliseconds, or a duration string such as `"1.5s"` or `"500ms"`, which the platform reads and limits itself. `hold()` timeout is seconds, clamped to 0–900, or a duration string such as `"2m"`, `"1m30s"`, or `"1:30"`, which the platform reads and limits itself. An empty or blank `hold()` timeout string raises `ValueError`.
+`set_end_of_speech_timeout()` and `set_speech_event_timeout()` take milliseconds, or a duration string such as `"1.5s"` or `"500ms"`. The platform takes any positive value, with no upper limit, and ignores zero or less. `hold()` timeout is seconds, clamped to 0–900, or a duration string such as `"2m"`, `"1m30s"`, or `"1:30"`. A duration outside 0–900 seconds, or one the platform can't read, holds for the 300-second default instead. An empty or blank `hold()` timeout string raises `ValueError`.
 
 ## Action Reference
 

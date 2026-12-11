@@ -155,8 +155,8 @@ def define_tool(
     self,
     name: str,
     description: str,
-    handler: Callable,
     parameters: dict,
+    handler: Callable,
     secure: bool = True,
     fillers: dict[str, list[str]] = None,
     webhook_url: str = None,
@@ -273,10 +273,10 @@ agent.register_swaig_function(datamap.to_swaig_function())
 
 ### define_native_tool()
 
-Describe a function the platform implements itself, such as `end_call`, in your own words. It is sent with `web_hook_url: "native"`. No webhook is called. `parameters` is the JSON Schema the platform's implementation reads. `None` sends an empty object schema.
+Describe a function the platform implements itself, such as `check_time`, in your own words. It is sent with `web_hook_url: "native"`. No webhook is called. The platform's implementation reads its own fixed argument names, so `parameters` only tells the model what to send and must use those names. `None` sends an empty object schema. `end_call` is native only on realtime models. On other agents, end the call from a tool with a `hangup` action.
 
 ```python
-agent.define_native_tool("end_call", "End the call once the caller says goodbye.")
+agent.define_native_tool("check_time", "Tell the caller the current time when they ask.")
 ```
 
 `set_native_functions()` turns on the platform's built-in functions without your own description.
@@ -291,7 +291,7 @@ Run a function around every `define_tool()` call, after middleware added before 
 
 ### set_unavailable_function_response()
 
-Set the text the model gets when it calls a tool it can't use right now, such as one the current step's function list doesn't offer, or one the agent doesn't have. Without it, the platform says nothing ran, which steps offer the tool, and which tools are available now. The text can use `${function}`, `${tools}` (comma-separated tools the request offered), and `${steps}` (steps in the current context whose functions include the tool; empty for a name the agent doesn't have). Empty text raises `ValueError`.
+Set the text the model gets when it calls a tool it can't use right now, such as one the current step's function list doesn't offer, or one the agent doesn't have. Without it, the platform says nothing ran, which steps offer the tool, and which tools are available now. The text can use `${function}`, `${tools}` (comma-separated tools the request offered), and `${steps}` (the current context's other steps whose functions include the tool; empty for a name the agent doesn't have). Empty text raises `ValueError`.
 
 ## Skill Methods (from SkillMixin)
 
