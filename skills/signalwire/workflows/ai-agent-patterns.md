@@ -129,6 +129,8 @@ def cancel_order(self, args, raw_data):
     )
 ```
 
+A `confirmed` boolean is the model's claim. `vouched=True` on `define_tool()` adds a required `data_supplied_by_user` argument and skips the handler unless the model sends `true`. The handler never sees that argument. To read a change back and run the tool only after the caller says yes, use `Proposal` from `signalwire.patterns`. It records the change in `global_data.semantic_state`, speaks the read-back, and the confirm tool gets the three semantic gates from `confirm_gates()` (answered, agreed, and read back). A failed gate turns function chaining off for the rest of the call with `back_to_back_functions(False)`. `propose()`, `ask_again()`, and `complete()` turn chaining back on with `"forever"`. Docs: https://signalwire.com/docs/server-sdks/reference/python/agents/patterns/proposal
+
 ## Transfer with Context Pattern
 
 Pass conversation context when transferring:

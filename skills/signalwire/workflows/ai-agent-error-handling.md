@@ -6,6 +6,17 @@ Best practices for handling errors in SignalWire AI Agents.
 
 Never expose technical errors to users. Always provide helpful, conversational fallbacks.
 
+Return a `FunctionResult` from the handler. An exception that escapes is logged and not sent. The model is told the function failed before it finished, so whether it took effect is unknown, and not to tell the caller it worked or that it didn't. To decline a call with an outcome you know, such as an item out of stock, raise `ToolRefusal`. `tool_result` is what is true now. `tool_prompt` is what the model should do next.
+
+```python
+from signalwire import ToolRefusal
+
+raise ToolRefusal(
+    "place_order was not run: tea is out of stock.",
+    "Tell the caller, and offer coffee.",
+)
+```
+
 ## Basic Try-Except Pattern
 
 ```python
