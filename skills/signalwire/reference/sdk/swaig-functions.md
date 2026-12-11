@@ -133,7 +133,7 @@ Contains the full request context:
     "model": "gpt-4o-mini",
     "turn": 4,                 # once per model turn the caller triggered
     "step": "lookup",          # when the agent has steps
-    "context": "orders",       # when the agent has contexts
+    "context": "orders",       # when the agent has steps or contexts ("default" for top-level prompt.steps)
     "language": "en-US",       # detected language under multilingual, else the current voice
     "tool_call_id": "call_abc" # omitted when the provider gave no id
 }

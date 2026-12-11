@@ -184,7 +184,7 @@ step.set_functions([])
 
 ### Gather
 
-A gather step asks its questions one at a time and stores the answers in `global_data`. The model submits each answer with `gather_submit`, which is refused until the caller has said something since the question was asked. On realtime models, `gather_submit` isn't refused. `next_step` isn't offered while a question is being asked.
+A gather step asks its questions one at a time and stores the answers in `global_data`. The model submits each answer with `gather_submit`, which is refused until the caller has said something since the question was asked. On realtime models, that check is skipped; `gather_submit`'s other checks, such as confirming a `confirm` question, still apply. `next_step` isn't offered while a question is being asked.
 
 `say_questions: true`, or `say: true` on one question, makes the platform speak that question's text as written, with variables such as `${global_data.name}` expanded, so the model can't skip, reword, or merge it. It is said on the next turn that would be the model's. When a step whose first question is said is entered, that question is said on that turn. At the start of a call it plays right after a static greeting, or is the opening line when there is no greeting. The caller can interrupt it, and the model sees it as its own words. Each question is said once. Entering the step again starts the gather over and says it again. The model still submits the answer and handles `confirm` read-backs. If the caller stays silent, the model asks again in its own words. A question's `say` overrides the gather. Not on realtime models, where the model asks every question.
 

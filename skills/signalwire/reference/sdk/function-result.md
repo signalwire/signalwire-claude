@@ -268,7 +268,7 @@ Enable or disable functions dynamically.
 
 `settings` changes only the keys you name, for the rest of the call, including across steps. Every other setting, including one set on `prompt`, keeps its current value. A key the model doesn't accept is ignored. It needs `params.swaig_allow_settings` (default `true`). `unset_global_data` and `unset_meta_data` take a string or an array of keys. `user_event` sends an object to the connected client, which the Browser SDK receives on the call with `call.subscribe("user_event")`. `transfer` accepts an object, or a string shorthand for `transfer.dest`.
 
-`hold` is a number of seconds, a duration string such as `"5m"`, or an object whose `timeout` is either. The default is 300 seconds. A timeout outside 0 to 900 seconds falls back to 300. During hold, speech detection is paused and the agent does not respond. There is no unhold action, because the agent is inactive during hold.
+`hold` is a number of seconds, a duration string such as `"5m"`, or an object whose `timeout` is either. The default is 300 seconds. A timeout outside 0 to 900 seconds falls back to 300. During hold, speech detection is paused and the agent does not respond. There is no unhold SWAIG action, because the agent is inactive during hold. To end a hold before its timeout, use the Calling API `calling.ai_unhold` command.
 
 `change_step` names a step in the current context. It does not have to be in `valid_steps`. Naming the step the agent is already in starts that step over: its text is rebuilt from the current variables, so a `set_global_data` in the same result is reflected whatever the action order, its `history` mode runs again, and its functions are set again.
 
