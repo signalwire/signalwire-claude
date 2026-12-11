@@ -48,7 +48,7 @@ The same `say()` order ends a call when you are not using `post_process`. The go
 
 The agent runs itself. Don't steer it turn by turn from your server.
 
-Some facts are known only outside the agent. How many exchanges have happened is one: count a `speech_detect` followed by an `ai_completion` in the debug events your code receives. A reply with no caller speech before it is not an exchange. A camera feed or an operator action is another such fact. Inject the fact into the call as `global_data` with the REST call-control `calling.ai_message` command. Sent on its own, `global_data` merges into the call and adds no message. The prompt may act on that context.
+Some facts are known only outside the agent. How many exchanges have happened is one: count a `speech_detect` followed by an `ai_completion` in the debug events your code receives. A reply with no caller speech before it is not an exchange. `speech_detect` is not sent when `redact_prompt` is on, and speech-to-speech sessions send `oart_user_transcript` and `oart_response_done` instead, so the count stays at zero there. A camera feed or an operator action is another such fact. Inject the fact into the call as `global_data` with the REST call-control `calling.ai_message` command. Sent on its own, `global_data` merges into the call and adds no message. The model sees it where step text reads it as `${global_data.key}`; step text is expanded again before the next request when a value it reads changes. A realtime model keeps the values from when the step was entered. The prompt may act on that context.
 
 ```python
 # exchanges is your store, keyed by call_id.
@@ -69,7 +69,7 @@ def count_exchanges(event_type, data):
 
 Injected data is optional context. A fact in `global_data` does not reliably make the agent act: a flag that the call should be in normal mode was ignored. A tool still must not read a mode flag from `global_data`, because the flag can drift from the real context. The model can ask. Code decides.
 
-When the facts require an action, your code sends it. Put the context switch on the next tool result: override `on_function_call` so the result carries `swml_change_context`. Treat the switch as done only when a `context_change` debug event arrives, and resend until then. If no tool call arrives in a reasonable window, send a `calling.ai_message` with `message_text` asking for one.
+When the facts require an action, your code sends it. Put the context switch on the next tool result: override `on_function_call` so the result carries `swml_change_context`. Treat the switch as done only when a `context_change` debug event arrives, and resend until then, up to a retry limit. No event arrives when the call is already in that context (the last `context_change`'s `to_context` tells you which one it is in) or when the name is not a defined context. If no tool call arrives in a reasonable window, send a `calling.ai_message` with `role: "system"` and `message_text` asking for one; without a role, the message is treated as if the caller said it.
 
 ## Seams
 
