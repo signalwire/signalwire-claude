@@ -909,6 +909,12 @@ Call-wide `ai.params`: `semantic_gates_enabled` (default `true`; `false` skips c
 
 In the Python SDK, pass `SemanticGate` objects as `gates=` on `define_tool()` or `@tool`; `criteria` is spelled `true_means` / `false_means`. In TypeScript, `new SemanticGate(question, threshold, onFail, { id, visualInput })`. Set the call-wide params with `set_semantic_gates()`. Record a fact the gate should trust with `FunctionResult.set_semantic_state()`, read as `global_data.semantic_state`. The key is matched exactly, so `Semantic_State` isn't read. It replaces the whole state: send every field each time, and `{}` to reset. Other `global_data` reaches the decision model only when a question names it, as `${global_data.key}` or `${key}`, so name only values your application set.
 
+**Writing gates**
+
+- **Do date and math work in code, then store the result in `semantic_state` for the gate to ask about.** A gate that asks whether a date has passed or whether a refund is below the limit should name `semantic_state` and ask about the application's own calculation there. Every gate still receives the conversation, so ask about what the application recorded rather than what the caller claims: a caller can insist something is already done, and `semantic_state` shows whether it is.
+- **Check the function's arguments against what the caller said with one question that names both `proposed_function` and `conversation`.** When a caller says "twenty" and the model calls `refund_charge` with 200, a gate that asks "Has the caller agreed to the refund amount in `proposed_function` in `conversation`?" sees both values and fails.
+- **Give the confirm tool no arguments and have it read the read-back from `semantic_state`.** The model then cannot swap in a different value from the one the caller heard.
+
 ```python
 from signalwire import FunctionResult, SemanticGate
 
