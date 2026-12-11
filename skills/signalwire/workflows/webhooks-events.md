@@ -717,13 +717,15 @@ Use `post_prompt_url` to gather structured data from conversations:
 ```yaml
 # SWML with post-prompt collection
 - ai:
-    prompt: |
-      Gather customer name, phone, and order details.
-      Be conversational and friendly.
+    prompt:
+      text: |
+        Gather customer name, phone, and order details.
+        Be conversational and friendly.
     post_prompt_url: "https://yourserver.com/summary"
-    post_prompt: |
-      Summarize the conversation as a valid JSON object.
-      Include: customer_name, customer_phone, customer_order
+    post_prompt:
+      text: |
+        Summarize the conversation as a valid JSON object.
+        Include: customer_name, customer_phone, customer_order
 ```
 
 ### Server Receives Structured Data
@@ -802,9 +804,9 @@ def handle_analytics():
 
 ```yaml
 ai:
-  params:
-    post_prompt_url: "https://yourserver.com/analytics"
-    post_prompt: |
+  post_prompt_url: "https://yourserver.com/analytics"
+  post_prompt:
+    text: |
       Summarize this conversation as JSON:
       {
         "intent": "primary reason for call",
@@ -826,15 +828,18 @@ ai:
 # 1. Go to webhook.site and get temporary URL
 # 2. Configure in SWML:
 
-functions:
-  - name: create_ticket
-    purpose: "Create support ticket"
-    web_hook: "https://webhook.site/unique-id-here"
-    parameters:
-      - name: title
-        type: string
-      - name: description
-        type: string
+SWAIG:
+  functions:
+    - function: create_ticket
+      description: "Create support ticket"
+      web_hook_url: "https://webhook.site/unique-id-here"
+      parameters:
+        type: object
+        properties:
+          title:
+            type: string
+          description:
+            type: string
 
 # 3. Test AI agent
 # 4. View payload in webhook.site
@@ -894,7 +899,8 @@ sections:
             live_events: true
             direction: [remote-caller, local-caller]
     - ai:
-        prompt: "Your agent instructions"
+        prompt:
+          text: "Your agent instructions"
 ```
 
 `direction` is required. Events are HTTP POSTs to that `webhook`, told apart by `channel_data.content_disposition`. Payload fields: [live_transcribe](swml-methods.md#live_transcribe). Guide: https://signalwire.com/docs/platform/voice/transcribe-calls
@@ -1155,15 +1161,18 @@ For complete debugging guide, see: [AI Agent Debug Webhooks](ai-agent-debug-webh
 # 1. Go to webhook.site and get temporary URL
 # 2. Configure in SWML:
 
-functions:
-  - name: create_ticket
-    purpose: "Create support ticket"
-    web_hook: "https://webhook.site/unique-id-here"
-    parameters:
-      - name: title
-        type: string
-      - name: description
-        type: string
+SWAIG:
+  functions:
+    - function: create_ticket
+      description: "Create support ticket"
+      web_hook_url: "https://webhook.site/unique-id-here"
+      parameters:
+        type: object
+        properties:
+          title:
+            type: string
+          description:
+            type: string
 
 # 3. Test AI agent
 # 4. View payload in webhook.site
