@@ -266,7 +266,29 @@ Enable or disable functions dynamically.
 ])
 ```
 
-`settings` replaces the whole model-settings map and needs `params.swaig_allow_settings` (default `true`). `unset_global_data` and `unset_meta_data` take a string or an array of keys. `user_event` sends an object to the connected client, which the Browser SDK receives on the call with `call.subscribe("user_event")`. `transfer` accepts an object, or a string shorthand for `transfer.dest`.
+`settings` changes only the keys you name, for the rest of the call, including across steps. Every other setting, including one set on `prompt`, keeps its current value. A key the model doesn't accept is ignored. It needs `params.swaig_allow_settings` (default `true`). `unset_global_data` and `unset_meta_data` take a string or an array of keys. `user_event` sends an object to the connected client, which the Browser SDK receives on the call with `call.subscribe("user_event")`. `transfer` accepts an object, or a string shorthand for `transfer.dest`.
+
+`hold` is a number of seconds, a duration string such as `"5m"`, or an object whose `timeout` is either. The default is 300 seconds. A timeout outside 0 to 900 seconds falls back to 300. During hold, speech detection is paused and the agent does not respond. There is no unhold SWAIG action, because the agent is inactive during hold. To end a hold before its timeout, use the Calling API `calling.ai_unhold` command.
+
+`change_step` names a step in the current context. It does not have to be in `valid_steps`. Naming the step the agent is already in starts that step over: its text is rebuilt from the current variables, so a `set_global_data` in the same result is reflected whatever the action order, its `history` mode runs again, and its functions are set again.
+
+`say` is text the agent speaks. The caller can interrupt it. The model receives it as the agent's own words, right after the function result: in full when it played, cut where the caller stopped hearing it, or `…` when it never played. Words the caller said before the `say` began are placed before it, and words said while or after it played come after it. On realtime models, the model speaks the text itself.
+
+`no_barge_next_response` set to `true` or a true string makes the next spoken reply play in full. It holds from the start of the next model request until a reply that speaks has played. The caller's words, short acknowledgements included, are held and delivered after it. They don't cut the reply or cancel its request. `interrupt_on_noise` doesn't cut it; DTMF does. It holds for at most 30 seconds from the request's start while the agent isn't speaking. A reply still playing then is held to its end. A reply that only calls a function leaves it for the next reply. Semantic gates see the reply as cut where the caller's words began. A number such as `1` is ignored. Not on realtime models.
+
+`semantic_gate_mark` sets a mark a gate's `since` judges from. See [Semantic gates](../../workflows/ai-agent-functions.md#semantic-gates).
+
+`back_to_back_functions` lasts for the rest of the call. `"forever"` (the default) lets the model chain function calls. `false` makes the model answer in words after a function result. `true`, while chaining is off, allows one more chained call and doesn't change `"forever"`. Any other value is ignored. The post-prompt and a `summarize_conversation` summary always run with `"forever"`. Not on realtime models.
+
+`extensive_data` sets how long the model keeps this function's result. Without it, a result over 1024 bytes is available for the rest of its turn, including the function calls and retries after it. Once the caller speaks after a reply that played out, the model sees `The appropriate answer was provided.` in its place. A smaller result stays for the whole call. `true` keeps the result for its turn only, whatever its size. `false` keeps it for the whole call, whatever its size. It also works from a `post_process` response. Not on realtime models.
+
+`change_voice` changes the current language's voice for the rest of the call. It takes a voice string such as `elevenlabs.adam`, an array of up to 8 voice strings, or an object with `voice` set to either. In an array, the first voice speaks and the rest become its fallbacks, replacing the language's own. A single voice string keeps the language's fallbacks. Either way the fallbacks start over from the first.
+
+`add_dynamic_hints` adds speech-recognition hints during the call, in the same forms as `ai.hints`: strings, or objects with `hint`, or `pattern` and `replace`. Where the recognizer accepts hints during a call, the new list (the agent's hints, then the dynamic ones) is applied between turns without restarting recognition. Otherwise recognition restarts. `clear_dynamic_hints` must be `true`. Any other value, including an empty object, is ignored. Not on realtime models.
+
+`end_of_speech_timeout` and `speech_event_timeout` change those params. A number is milliseconds. A string is a duration such as `"1.5s"` or `"500ms"`. The value must be above 0.
+
+`wait_for_user` makes the agent wait for the caller before it takes its turn. Set after the caller has spoken, the agent waits up to `attention_timeout`, then takes its turn as after any silence. Set before the caller's first words, it waits up to `outbound_attention_timeout` and ends the call when that runs out. A number counts caller turns: each one lowers it by one, and the agent waits while it is `1`. So `1` is the same as `true`, and `2` or `"answer_first"` starts the wait after the caller's next turn. `0` cancels an earlier wait. `false` doesn't.
 
 ### playback_bg
 
@@ -314,14 +336,10 @@ Send an MMS message with media.
 
 ### user_input
 
-Request specific input from the user.
+Adds text to the conversation as the caller's turn, as if the caller had said it, and the agent answers it. Works on realtime models too.
 
 ```python
-.add_action("user_input", {
-    "type": "digits",
-    "num_digits": 4,
-    "speech": "Please enter your 4-digit PIN."
-})
+.add_action("user_input", "I would like to speak to a manager")
 ```
 
 ### context_switch

@@ -182,18 +182,28 @@ step.set_functions(["save_name", "validate_email"])
 step.set_functions([])
 ```
 
+### Gather
+
+A gather step asks its questions one at a time and stores the answers in `global_data`. The model submits each answer with `gather_submit`, which is refused until the caller has said something since the question was asked. On realtime models, that check is skipped; `gather_submit`'s other checks, such as confirming a `confirm` question, still apply. `next_step` isn't offered while a question is being asked.
+
+`say_questions: true`, or `say: true` on one question, makes the platform speak that question's text as written, with variables such as `${global_data.name}` expanded, so the model can't skip, reword, or merge it. It is said on the next turn that would be the model's. When a step whose first question is said is entered, that question is said on that turn. At the start of a call it plays right after a static greeting, or is the opening line when there is no greeting. The caller can interrupt it, and the model sees it as its own words. Each question is said once. Entering the step again starts the gather over and says it again. The model still submits the answer and handles `confirm` read-backs. If the caller stays silent, the model asks again in its own words. A question's `say` overrides the gather. Not on realtime models, where the model asks every question.
+
+`expected_answer` is how many digits the answer has, so recognition can stop waiting once the caller has said that many. It takes effect with Deepgram. Use `{"digits": N}` or `{"min_digits": a, "max_digits": b}`, each count from 1 to 64, with `min_digits` no greater than `max_digits`. Any other shape, such as `digits` together with `min_digits`, is ignored. It applies when the step becomes current and stays until a step or question with a different `expected_answer`, or none, replaces it. A question's value overrides the step's while that question is asked. `set_expected_answer(digits=5)` or `set_expected_answer(min_digits=10, max_digits=11)`.
+
+`gather_info.prompt` is sent with each question, after the context's prompt. Each copy replaces the one before, and the step's own instructions, or the next step, clear it after the last question. With `history: keep` it is sent with the first question only. A gather without `prompt` or `pom` asks its questions without the context's prompt.
+
 ### set_valid_steps()
 
-Define which steps the model is offered a move to from this step. `valid_steps` has three states:
+Define which steps `next_step` can move to from this step. Names are matched without regard to case.
 
-- Unset or null: the model can still advance to the next step in sequence. That is the same enum as `["next"]`, not every step.
-- A non-empty list: only those step names.
-- An empty list `[]`: deny-all. No step is valid, and `next_step` is removed. This takes effect when the step's tool list is rebuilt, so also set `functions` on that step.
+- Omitted: the context's `valid_steps` apply. When neither the step nor the context sets a list, the model can move to the next step. That is `["next"]`, not every step.
+- A non-empty list: only those step names. Include `next` to allow the following step.
+- An empty list `[]`: `next_step` is removed while this step is current. An empty list on the step replaces the context's list.
 
-These lists only constrain what the model is offered. A `change_step` action from a function, or a gather `completion_action`, can still jump to any existing step.
+`next_step` isn't offered on a context's last step when `next` is the only choice. List a named step to allow going back. A `next_step` call that names a step that isn't listed is refused, and the agent stays on the current step. A `change_step` action from a function, or a gather `completion_action`, can still move to any step. `change_step` does not have to name a step in `valid_steps`. Naming the step the agent is already in starts that step over: its text is rebuilt from the current variables, so a `set_global_data` in the same result is reflected whatever the action order, its `history` mode runs again, and its functions are set again.
 
 ```python
-# Only sequential navigation. Leaving set_valid_steps() unset is this same enum, ["next"], not every step.
+# Next step only. Omitting the call does this when the context sets no valid_steps.
 step.set_valid_steps(["next"])
 
 # Specific steps
@@ -205,13 +215,12 @@ step.set_valid_steps([])
 
 ### set_valid_contexts()
 
-Define which contexts the model is offered a switch to from this step. This is not the same three-state model as `valid_steps`:
+Define which contexts `change_context` can switch to from this step. Names are matched without regard to case. Each must be a context in `prompt.contexts`.
 
-- Unset or null: `change_context` is not offered.
-- A non-empty list: only those context names.
-- An empty list `[]`: `change_context` is still offered.
+- Omitted: the context's `valid_contexts` apply. When the list is empty, or neither the step nor the context sets one, `change_context` is not offered.
+- A non-empty list: only those context names. A step's own list, even an empty one, replaces the context's list.
 
-These lists only constrain what the model is offered. A `change_context` action from a function can still switch to any existing context.
+A `change_context` call that names a context that isn't listed is refused. A `change_context` action from a function can still switch to any context.
 
 ```python
 step.set_valid_contexts(["billing", "technical"])
@@ -240,7 +249,7 @@ step = context.add_step("step_name")
 
 ### set_valid_contexts()
 
-Define which contexts the model is offered when it switches into this context, until the current step's own `valid_contexts` apply. Each step's `valid_contexts` replaces this value when the step loads, so set `valid_contexts` on every step that should offer `change_context`. A `change_context` action from a function can still switch to any existing context.
+The default `valid_contexts` for every step in this context. A step that doesn't set its own list uses this one. A step's own list, even an empty one, replaces it. The same rule applies to the context's `valid_steps`. A `change_context` action from a function can still switch to any existing context.
 
 ```python
 context.set_valid_contexts(["support", "sales", "main"])
@@ -287,6 +296,28 @@ context.set_full_reset(True)       # Replace system prompt entirely
 context.set_user_prompt("Let's continue with your billing question.")
 context.set_isolated(True)         # Truncate conversation history
 ```
+
+### History
+
+`history` on a step, or on its context as the default, is what earlier conversation the model still sees when the step's instructions arrive. `step.set_history()` sets it. `context.set_history()` sets the default for that context's steps. Values are `keep`, `default`, `hide`, `isolate`, and `spoken`, matched without regard to case. Any other value is read as `default`.
+
+| Mode | Earlier step instructions | Earlier caller and agent turns | Earlier function calls, results, and turn notes | For how long |
+|------|---------------------------|--------------------------------|--------------------------------------------------|--------------|
+| `keep` | Kept | Kept | Kept | Not applicable |
+| `default` | Removed | Kept | Kept | Rest of the call |
+| `hide` | Removed | Removed | Removed | Rest of the call |
+| `isolate` | Removed | Removed | Removed | Only while the agent is in the step |
+| `spoken` | Removed | Kept | Removed | Rest of the call |
+
+Turn notes are the notes that come with a function result, a gather's `prompt`, and messages injected during the call. `hide`, `isolate`, and `spoken` keep the exchange that entered the step. `hide` and `spoken` keep a conversation summary. `isolate` hides that summary while the step lasts.
+
+While the agent is in an `isolate` step, the model sees only the base prompt, this step's instructions, the exchange that entered the step, and what is said in the step. Leaving the step puts back what that step hid, and the step's own turns stay. What an earlier `hide` step hid stays hidden. Entering the step again isolates again up to that point. Use it for a confirm step that should read back only the proposal it was given.
+
+`spoken` keeps what was said and removes earlier function traffic for the rest of the call. An agent message that both spoke and called a function keeps its words and loses its calls. Spoken `say` text stays. What `spoken` removes stays removed when a later `isolate` step is left.
+
+When a function result enters the step, with `change_step` or `change_context`, that exchange is the function call, its result and notes, a `say` in the same result, and anything the caller said meanwhile. The result's action list counts as one unit, so a `say` placed before the `change_step` is kept too. A `post_process` result that changes the step keeps the call that carried it and everything from it on. A step entered without a function call, such as through `next_step` or a hold timeout, has no such entries.
+
+`change_step` to the step the agent is already in runs that step's history mode again. With `hide`, the turns so far in the step leave the model's view. With `isolate`, the step isolates again up to that point.
 
 ### set_post_prompt()
 
@@ -477,7 +508,7 @@ if __name__ == "__main__":
 1. **Use meaningful step names** - Names should describe the step's purpose
 2. **Define clear step criteria** - Be specific about what completes a step
 3. **Restrict functions appropriately** - Only expose functions needed at each step
-4. **Use valid_steps for flow control** - Constrain which steps the model is offered. A function `change_step` action can still jump.
+4. **Use valid_steps for flow control** - `next_step` is refused for a step that isn't listed. A function `change_step` action can still jump, including back to the current step to restart it.
 5. **Consider using contexts for major mode changes** - Contexts are good for different "phases"
 6. **Use fillers for smooth transitions** - Enter/exit fillers make context switches feel natural
 
