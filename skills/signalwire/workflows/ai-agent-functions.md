@@ -911,7 +911,7 @@ In the Python SDK, pass `SemanticGate` objects as `gates=` on `define_tool()` or
 
 **Writing gates**
 
-- **Do date and math work in code, then store the result in `semantic_state` for the gate to ask about.** A gate that asks whether a date has passed or whether a refund is below the limit reads the application's own calculation from `semantic_state`, not the conversation. This holds even when a caller insists something is already done.
+- **Do date and math work in code, then store the result in `semantic_state` for the gate to ask about.** A gate that asks whether a date has passed or whether a refund is below the limit should name `semantic_state` and ask about the application's own calculation there. Every gate still receives the conversation, so ask about what the application recorded rather than what the caller claims: a caller can insist something is already done, and `semantic_state` shows whether it is.
 - **Check the function's arguments against what the caller said with one question that names both `proposed_function` and `conversation`.** When a caller says "twenty" and the model calls `refund_charge` with 200, a gate that asks "Has the caller agreed to the refund amount in `proposed_function` in `conversation`?" sees both values and fails.
 - **Give the confirm tool no arguments and have it read the read-back from `semantic_state`.** The model then cannot swap in a different value from the one the caller heard.
 
