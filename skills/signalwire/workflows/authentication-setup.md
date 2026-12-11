@@ -204,7 +204,7 @@ const spaceUrl = process.env.SIGNALWIRE_SPACE_URL;
 
 ## Guest Tokens for Video Rooms
 
-A room page signs in with a guest token for the room address. On the server, create the Video Room, list its address, and issue the token with `POST /api/fabric/guests/tokens`, passing that address in `allowed_addresses`. Send only the guest token to the browser. The token lasts two hours by default and places calls only. The steps are in [Video](video.md).
+A room page signs in with a guest token for the room address. On the server, create the Video Room, list its addresses, and issue the token with `POST /api/fabric/guests/tokens`, passing the room address's `id` in `allowed_addresses`. Send only the guest token to the browser. The token lasts two hours by default and places calls only. The steps are in [Video](video.md).
 
 Guide: [Build video calls](https://signalwire.com/docs/platform/video/build-video-calls).
 
