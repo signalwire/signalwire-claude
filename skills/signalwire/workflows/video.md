@@ -133,7 +133,7 @@ A room page signs in with the [guest token](#issue-a-guest-token) for the room a
 
 A **Subscriber Access Token (SAT)**, minted from the Dashboard's Subscribers section, signs a person in as a Subscriber instead.
 
-For public widgets — chatbots, click-to-call — an **embed token** works with no backend at all. Creating a guest embed token needs no credentials beyond the public Click-to-Call token in the request body. Guide: `/docs/browser-sdk/v4/guides/authentication`.
+For public widgets — chatbots, click-to-call — an **embed token** works with no backend at all. Creating a guest embed token needs no credentials beyond the public Click-to-Call token in the request body. An optional `name` is shown to other room members and is the caller ID name on calls the guest places; control characters and leading and trailing spaces are removed, the name is cut to 100 characters, and without a name the guest is identified by an ID. Guide: `/docs/browser-sdk/v4/guides/authentication`.
 
 For a mobile or long-lived browser client, use device-bound tokens refreshed by proof of possession (DPoP):
 

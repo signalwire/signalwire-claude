@@ -359,7 +359,7 @@ else:
 
 ### Registering E911 Address
 
-Required for voice-capable numbers in the US.
+Required for voice-capable numbers in the US. E911 addresses are supported for US and Canadian addresses: with `emergency_enabled: true` and `country` `US` or `CA`, the address is validated against the carrier before it's stored; for any other country the flag is ignored and the response returns `emergency_enabled: false`.
 
 ```python
 # Create emergency address

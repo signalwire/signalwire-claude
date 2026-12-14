@@ -23,7 +23,7 @@ A Subproject's API token reaches only that Subproject. A root Project's credenti
 
 1. Log in to your SignalWire Dashboard: `https://{space-name}.signalwire.com`
 2. Navigate to **API** section
-3. Find your Project ID and API Token
+3. The Project ID and Space URL are on the Dashboard's **API Credentials** page. Create a token with **+ New**; an API token is only shown once, when it's created or regenerated, and can't be viewed again afterward, so copy it then.
 4. **IMPORTANT**: Keep API Token secret - never expose in client-side code
 
 ## Authentication Methods
