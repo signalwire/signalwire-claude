@@ -846,19 +846,26 @@ For more webhook testing patterns, see: [Webhooks & Events](webhooks-events.md)
 
 ```yaml
 functions:
-  - name: lookup_info
+  - function: lookup_info
     purpose: "Get information from knowledge base"
+    parameters:
+      type: object
+      properties:
+        question:
+          type: string
+          description: "What to look up"
+      required: [question]
     data_map:
       webhooks:
-        - url: "https://api.signalwire.com/api/datasphere/search"
+        - url: "https://your-space.signalwire.com/api/datasphere/documents/search"
           method: POST
           headers:
             Authorization: "Basic <base64-encoded-credentials>"
-          body:
-            query: "%{args.question}"
+          params:
+            query_string: "${args.question}"
             document_id: "your-document-id"
           output:
-            response: "%{chunks[0].text}"
+            response: "${chunks[0].text}"
 ```
 
 **Ingest.** [`POST /api/datasphere/documents`](https://signalwire.com/docs/apis/rest/documents/create-document) accepts PDF, plain text, and Markdown from a public `http` or `https` URL, up to 10 MB. DataSphere downloads the file from that URL.
