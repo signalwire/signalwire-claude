@@ -279,7 +279,7 @@ Within one evaluation (`request`/`thought`/`tool_call`/`tool_result`/`insight`),
 
 A SWML document attaches the sidecar when that instruction runs; to attach from outside the document's flow, use REST. That request is `POST https://{space}.signalwire.com/api/calling/calls` with `"command": "calling.ai_sidecar"`, the call's `id`, and `params` set to the same settings as the SWML method. A call runs one sidecar at a time: see [Gotchas](#gotchas).
 
-Ask, poke, status, and stop use that same endpoint — there is no SWML equivalent. Every command names the call in a top-level `id`. Auth is basic auth: Project ID as the username, API token (Voice permission) as the password.
+Ask, poke, status, and stop use that same endpoint — there is no SWML equivalent. Every command names the call in a top-level `id`. Auth is basic auth: Project ID as the username, API token (Calling permission) as the password.
 
 ```
 POST https://{space}.signalwire.com/api/calling/calls
