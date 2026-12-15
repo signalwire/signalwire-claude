@@ -447,10 +447,14 @@ def get_balance(self, args, raw_data):
 
 ```yaml
 functions:
-  - name: payment_function
-    metadata_token: "payments_only"
-  - name: account_lookup
-    metadata_token: "general"
+  - function: payment_function
+    description: "Process a payment"
+    web_hook_url: "https://example.com/swaig"
+    meta_data_token: "payments_only"
+  - function: account_lookup
+    description: "Look up account information"
+    web_hook_url: "https://example.com/swaig"
+    meta_data_token: "general"
 ```
 
 Functions can only access metadata matching their token.
@@ -793,15 +797,18 @@ def lookup_order(self, args, raw_data):
 # 1. Go to webhook.site and get temporary URL
 # 2. Configure in SWML:
 
-functions:
-  - name: create_ticket
-    purpose: "Create support ticket"
-    web_hook: "https://webhook.site/unique-id-here"
-    parameters:
-      - name: title
-        type: string
-      - name: description
-        type: string
+SWAIG:
+  functions:
+    - function: create_ticket
+      description: "Create support ticket"
+      web_hook_url: "https://webhook.site/unique-id-here"
+      parameters:
+        type: object
+        properties:
+          title:
+            type: string
+          description:
+            type: string
 
 # 3. Test AI agent
 # 4. View payload in webhook.site
