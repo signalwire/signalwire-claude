@@ -124,7 +124,7 @@ In Claude Code and Cowork you type these directly. In chat, describe what you wa
 | SignalWire skill | Yes | Yes | Yes |
 | Commands | Applied when relevant | Yes | Yes |
 | SignalWire MCP server | Offered as a connector | Offered as a connector | Yes |
-| Automatic updates | No | No | Marketplace installs |
+| Automatic updates | When you turn on **Sync automatically** | When you turn on **Sync automatically** | Marketplace installs |
 
 In chat, Claude can't run the code it writes, so it gives you complete code and commands to run yourself and tells you what a working result looks like. In Claude Code and Cowork it can write the files and run the tests itself.
 
