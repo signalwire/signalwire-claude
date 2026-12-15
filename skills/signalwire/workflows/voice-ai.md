@@ -130,11 +130,11 @@ Voice specs take the form `<engine>.<voice>[:model]` — for example `elevenlabs
 
 The compiled defaults are now engine `elevenlabs`, voice `mark`.
 
-That history is the argument for being explicit: an application relying on the default changes voice without a deploy. Sources: `/docs/platform/changelog/2026/8/13` and `/docs/platform/changelog/2026/9/5`.
+That history is the argument for being explicit: an application relying on the default changes voice without a deploy. Sources: `https://signalwire.com/docs/platform/changelog/2026/8/13` and `https://signalwire.com/docs/platform/changelog/2026/9/5`.
 
 **This is the AI agent default only.** The `play` and `prompt` verbs resolve voices through a separate mapping table and land on a different default. Any "what is the default voice" answer has to say which surface it means.
 
-Set a voice via `voice` strings in SWML (`/docs/swml/reference/calling/ai/languages#use-voice-strings`) or `add_language()` in the SDKs (`/docs/server-sdks/guides/voice-language`). Audition voices at `/docs/platform/voice/tts`.
+Set a voice via `voice` strings in SWML (`https://signalwire.com/docs/swml/reference/calling/ai/languages#use-voice-strings`) or `add_language()` in the SDKs (`https://signalwire.com/docs/server-sdks/guides/voice-language`). Audition voices at `https://signalwire.com/docs/platform/voice/tts`.
 
 A string that works in `languages` can still be rejected by SWML `play`, Relay, and REST — see [Where a Voice String Works](../reference/sdk/voice-configuration.md#where-a-voice-string-works).
 
@@ -187,7 +187,7 @@ If the agent interrupts callers or leaves dead air, that is the knob — see [Tu
 
 **Recognition hints are not passed in code-switching mode.** One `ai.hints` list covers every language the agent uses; there are no per-language hints. When speech recognition runs in code-switching mode (`multilingual` is set, or a `languages` entry whose `code` is `multi` on a recognizer that code-switches on `multi`), string hints and `hint` values are not passed to speech recognition, and no error is returned. For a `languages` entry, hints are dropped only while that entry is active, and only when `multi` is the first code. `code: ["en-US", "multi"]` keeps hints. Pattern/replace rules still apply to the transcript in every mode. Outside code-switching mode, every engine receives hints, and `multi` is an ordinary language code.
 
-Docs: `/docs/swml/reference/calling/ai/multilingual`
+Docs: `https://signalwire.com/docs/swml/reference/calling/ai/multilingual`
 
 ```yaml
 ai:

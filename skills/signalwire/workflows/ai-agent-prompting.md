@@ -712,7 +712,7 @@ self.prompt_add_section(
 
 A second model watching the conversation and writing down what the agent should know. It runs on its own thread, on its own model, and never speaks to the caller.
 
-The parameters are documented at `/docs/swml/reference/calling/ai/params`. **The behavior below is not on the docs site** — it was verified against the running platform.
+The parameters are documented at `https://signalwire.com/docs/swml/reference/calling/ai/params`. **The behavior below is not on the docs site** — it was verified against the running platform.
 
 ### What it produces
 

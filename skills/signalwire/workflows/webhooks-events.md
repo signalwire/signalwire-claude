@@ -439,7 +439,7 @@ Messaging document requests carry the SHA-1 header only.
 
 **Not every request is signed.** See [Request Signing](ai-agent-security.md#request-signing) in the security workflow for what is covered, what is not, and the three mistakes that make a valid signature look invalid.
 
-Docs: `/docs/swml/guides/webhook-security`.
+Docs: `https://signalwire.com/docs/swml/guides/webhook-security`.
 
 #### Option 1: IP Allowlist
 
@@ -944,7 +944,7 @@ Stream call audio for real-time transcription or recording:
 
 #### Stream Status Callback
 
-Your `status_url` receives lifecycle events. Docs: `/docs/apis/rest/webhooks/stream-status-callback`.
+Your `status_url` receives lifecycle events. Docs: `https://signalwire.com/docs/apis/rest/webhooks/stream-status-callback`.
 
 | Field | Type | Notes |
 |-------|------|-------|
@@ -967,7 +967,7 @@ Two states only — `streaming` on start, `finished` on end. Match them on `para
 
 An `ai_sidecar` streams agent-facing advice events to your application. Two delivery paths carry the same payload: the Relay topic `calling.ai.sidecar`, which always fires, and an HTTP webhook, which only fires when you set `url`.
 
-Payload reference: `/docs/apis/rest/webhooks/ai-sidecar-callback`. Tool webhooks are separate: `/docs/apis/rest/webhooks/ai-sidecar-swaig-tool-webhook`.
+Payload reference: `https://signalwire.com/docs/apis/rest/webhooks/ai-sidecar-callback`. Tool webhooks are separate: `https://signalwire.com/docs/apis/rest/webhooks/ai-sidecar-swaig-tool-webhook`.
 
 The envelope has two levels — unwrap `sidecar_event` before reading `type`:
 

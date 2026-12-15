@@ -95,7 +95,7 @@ Phone callers join with SWML `join_room`, passing the room's `name`, not its add
 npm install @signalwire/js@latest rxjs
 ```
 
-**RxJS is a peer dependency.** The SDK uses observables for all reactive state. Primer: `/docs/browser-sdk/v4/guides/rxjs-primer`.
+**RxJS is a peer dependency.** The SDK uses observables for all reactive state. Primer: `https://signalwire.com/docs/browser-sdk/v4/guides/rxjs-primer`.
 
 ### Two paths
 
@@ -125,7 +125,7 @@ The `?channel=video` suffix turns on audio, video, and receiving video. Pass the
 <sw-click-to-call></sw-click-to-call>
 ```
 
-This is the right answer for marketing sites and click-to-call buttons. Do not hand-build a call UI for those. Guide: `/docs/browser-sdk/v4/guides/web-components`.
+This is the right answer for marketing sites and click-to-call buttons. Do not hand-build a call UI for those. Guide: `https://signalwire.com/docs/browser-sdk/v4/guides/web-components`.
 
 ### Authentication
 
@@ -133,7 +133,7 @@ A room page signs in with the [guest token](#issue-a-guest-token) for the room a
 
 A **Subscriber Access Token (SAT)**, minted from the Dashboard's Subscribers section, signs a person in as a Subscriber instead.
 
-For public widgets — chatbots, click-to-call — an **embed token** works with no backend at all. Creating a guest embed token needs no credentials beyond the public Click-to-Call token in the request body. Guide: `/docs/browser-sdk/v4/guides/authentication`.
+For public widgets — chatbots, click-to-call — an **embed token** works with no backend at all. Creating a guest embed token needs no credentials beyond the public Click-to-Call token in the request body. Guide: `https://signalwire.com/docs/browser-sdk/v4/guides/authentication`.
 
 For a mobile or long-lived browser client, use device-bound tokens refreshed by proof of possession (DPoP):
 

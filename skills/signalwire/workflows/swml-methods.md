@@ -370,7 +370,7 @@ The docs put it plainly: *"Transcribe the entire call in the background. Use liv
   "params": { "control_id": "transcribe-control-1" } }
 ```
 
-**Status callback payload** (`/docs/apis/rest/webhooks/transcribe-status-callback`):
+**Status callback payload** (`https://signalwire.com/docs/apis/rest/webhooks/transcribe-status-callback`):
 
 | Field | Type | Notes |
 |-------|------|-------|
