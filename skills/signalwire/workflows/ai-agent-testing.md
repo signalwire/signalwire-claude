@@ -231,6 +231,14 @@ def test_on_swml_request_vip(agent):
     assert "VIP" in prompt
 ```
 
+## Replay a Recorded Call
+
+Unit tests check logic, but the wiring between the agent's pieces holds bugs those tests miss. Replay a recorded call or session through the real server to find them.
+
+Record every event from a live session: arrivals, speech, tool calls. Context and step changes are logged actions on the `call_timeline` in the post-prompt payload, and a debug webhook sends them during the call as `step_change` and `context_change`. Then feed those events back through your server's actual routes and tool handling. Build a small model of the platform that applies each tool result's context and step changes and offers the tools each step lists. A step without a `functions` list keeps the previous step's tools, and a `toggle_functions` action changes the set mid-step.
+
+Count every tool the model tried to call that its current step doesn't offer. Each one points to a prompt naming the wrong tool or a step missing one. Track the time when the platform's context disagrees with the server's choice.
+
 ## Integration Testing
 
 ### Local Server Testing
