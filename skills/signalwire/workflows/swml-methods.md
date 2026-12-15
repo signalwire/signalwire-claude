@@ -234,18 +234,19 @@ Docs: https://signalwire.com/docs/swml/reference/calling/live-transcribe. Guide:
 | `lang` | string, required | Language to transcribe |
 | `live_events` | boolean, `false` | When true, POST each utterance as soon as it's transcribed |
 | `ai_summary` | boolean, `false` | Send an AI summary to the webhook when the session ends |
-| `speech_timeout` | integer, `60000` | Speech recognition timeout (ms), min 1500 |
-| `vad_silence_ms` | integer, `700` (Deepgram) / `500` (Google) | VAD silence time (ms). Omit or `0` uses the engine default |
+| `speech_timeout` | integer or duration string, `60000` | Speech recognition timeout in ms, minimum 1500. A duration uses units, such as `30s`. Any other string is read by its leading integer |
+| `vad_silence_ms` | integer or duration string, `700` (Deepgram) / `500` (Google) | VAD silence time in ms. Omit or `0` uses the engine default. A duration uses units, such as `700ms`. Any other string is read by its leading integer |
 | `vad_thresh` | integer, `400` | VAD threshold, range 0–1800 |
 | `debug_level` | integer, `0` | Logging verbosity |
 | `direction` | array, required | Legs to transcribe: `remote-caller`, `local-caller` |
 | `speech_engine` | string, `deepgram` | `deepgram` or `google` |
 | `ai_summary_prompt` | string | Prompt for the end-of-session summary only |
+| `ai_model` | string, `gpt-6-luna` | Model that writes the AI summaries. A name containing `gpt-6-luna`, `gpt-4o-mini`, or `gpt-4.1-mini`, in any case, selects that model. Any other value uses the default |
 | `hints` | array | Words or phrases that help recognition, such as product names or jargon. Empty strings are ignored |
 
-`action: stop` ends the session. `summarize` is the string `summarize` (the start webhook and the default on-demand prompt) or an object with optional `webhook` and `prompt`. `ai_summary: true` summarizes at session end, and `ai_summary_prompt` applies only to that summary.
+`action: stop` ends the session. `summarize` is the string `summarize` (the start webhook and the default on-demand prompt) or an object with optional `webhook` and `prompt`. `ai_summary: true` summarizes at session end with `ai_model`, and `ai_summary_prompt` applies only to that summary. `speech_timeout` and `vad_silence_ms` take an integer or a duration string on this method and on `live_translate`, and on Relay `start` and the REST Calling API for both.
 
-Relay SDK: `call.live_transcribe` / `liveTranscribe` takes one action dict with exactly one key, `start`, `summarize`, or `stop`. In Python: `{"start": {"lang": "en-US", "direction": ["remote-caller", "local-caller"], "webhook": "https://example.com/transcription-events", "live_events": True}}`. JSON and TypeScript use `true`. `stop` is `{"stop": {}}`. An empty `summarize` object uses the start webhook and the default on-demand prompt.
+Relay SDK: `call.live_transcribe` / `liveTranscribe` takes one action dict with exactly one key, `start`, `summarize`, or `stop`. In Python: `{"start": {"lang": "en-US", "direction": ["remote-caller", "local-caller"], "webhook": "https://example.com/transcription-events", "live_events": True}}`. JSON and TypeScript use `true`. `stop` is `{"stop": {}}`. An empty `summarize` object uses the start webhook and the default on-demand prompt. Relay `start` takes `ai_model` with the same default and name rule. The REST Calling API start object does not include `ai_model`.
 
 ```yaml
 version: 1.0.0
@@ -280,22 +281,23 @@ Real-time translation of the call. For each side listed in `direction`, that per
 
 Docs: https://signalwire.com/docs/swml/reference/calling/live-translate. Guide: https://signalwire.com/docs/platform/voice/translate-calls
 
-`action.start` — everything in `live_transcribe`'s start table except `lang` and `hints` (`live_events` posts one event per spoken utterance, with both languages in that event), plus:
+`action.start` — everything in `live_transcribe`'s start table except `lang`, `hints`, and `ai_model` (`live_events` posts one event per spoken utterance, with both languages in that event), plus:
 
 | Property | Type / Default | Description |
 |----------|----------------|-------------|
 | `from_lang` | string, required | One of the two languages. `from_voice` speaks it. Which side speaks it depends on `direction` order |
 | `to_lang` | string, required | The other language. `to_voice` speaks it |
-| `from_voice` | string, `azure.en-US-RyanMultilingualNeural` | TTS voice for `from_lang`: lowercase engine, a dot, then the voice id (`azure.es-ES-ElviraNeural`, `elevenlabs.josh`) |
-| `to_voice` | string, `azure.en-US-RyanMultilingualNeural` | TTS voice for `to_lang`, same form |
+| `from_voice` | string or string[], `azure.en-US-RyanMultilingualNeural` | TTS voice for `from_lang`: `<engine>.<voice>` or `<engine>.<voice>:<model>` (`azure.es-ES-ElviraNeural`, `elevenlabs.rachel:eleven_multilingual_v2`). One voice, or up to 8 |
+| `to_voice` | string or string[], `azure.en-US-RyanMultilingualNeural` | TTS voice for `to_lang`, same form |
+| `translation_model` | string, `gpt-6-luna` | Translates each utterance and writes the AI summaries. Same name rule as `live_transcribe` `ai_model` |
 | `filter_from` | string | Tone filter for speech in `from_lang`. Rewrites the translation before it is spoken: `polite`, `rude`, `professional`, `shakespeare`, `gen-z`, or `prompt:` plus an instruction (`prompt:Use formal business language`) |
 | `filter_to` | string | Same, for speech in `to_lang` |
 
-`direction` is ordered. With `local-caller` first, `remote-caller` speaks `from_lang` and `local-caller` speaks `to_lang`. Listing `remote-caller` first swaps them. One side only: that side speaks `to_lang`, and the other person hears it in `from_lang`. `from_voice` always speaks `from_lang`; `to_voice` always speaks `to_lang`. A `start` missing `from_lang`, `to_lang`, or `direction`, or a `direction` of the wrong type or with an invalid entry, lets the document continue, and the call connects with no translation. Another `start` with the same languages, while a session is running, changes nothing; different languages restart the session. An unrecognized voice, including an engine prefix that is not lowercase, falls back to the default. The same language on both sides, with a filter, rewrites the spoken tone. With no filter, a same-language session repeats each person's words in the synthesized voice. The engine compares only the first two characters of the language code, so `en-US` to `en-GB` with no filter also repeats the words.
+`direction` is ordered. With `local-caller` first, `remote-caller` speaks `from_lang` and `local-caller` speaks `to_lang`. Listing `remote-caller` first swaps them. One side only: that side speaks `to_lang`, and the other person hears it in `from_lang`. `from_voice` always speaks `from_lang`; `to_voice` always speaks `to_lang`. A `start` missing `from_lang`, `to_lang`, or `direction`, or a `direction` of the wrong type or with an invalid entry, lets the document continue, and the call connects with no translation. Another `start` with the same languages, while a session is running, changes nothing; different languages restart the session. `from_voice` and `to_voice` each take one voice or an array of up to 8. The first voice speaks. When it fails, at the start or during the call, the next voice that opens takes over and speaks the same text again. After the array, the last-resort voice `cartesia.efa653e5-314d-46ca-9f90-70ac7d6ca71e` (Cartesia Kurt) is tried, unless the array already ends with it. `live_translate` has no `fallback_voice`. A voice with no engine, an engine the platform doesn't have, or an engine prefix that is not lowercase is spoken as the default. When no voice opens at the start, `live_translate` fails with a fatal `calling.error` event. A translated text is billed once a voice accepts it, at that voice's rate. Relay and the REST Calling API accept one voice or an array of up to 8, with the same failover to the next voice that opens and then the last-resort voice. The same language on both sides, with a filter, rewrites the spoken tone. With no filter, a same-language session repeats each person's words in the synthesized voice. The engine compares only the first two characters of the language code, so `en-US` to `en-GB` with no filter also repeats the words.
 
 `action.inject` (`message`, `direction`: `remote-caller`/`local-caller`) inserts a message into the conversation, translated and spoken to the specified party — mid-call only.
 
-Relay SDK: `call.live_translate` / `liveTranslate` takes one action dict with exactly one key, `start`, `summarize`, `inject`, or `stop`. `stop` is `{"stop": {}}`. REST passes the same action as `action` (Python) or the second argument (TypeScript): a `start`, `summarize`, or `inject` object, or the string `"stop"`. The platform accepts either stop form. An empty `summarize` object uses the start webhook and the default summary prompt.
+Relay SDK: `call.live_translate` / `liveTranslate` takes one action dict with exactly one key, `start`, `summarize`, `inject`, or `stop`. `stop` is `{"stop": {}}`. REST passes the same action as `action` (Python) or the second argument (TypeScript): a `start`, `summarize`, or `inject` object, or the string `"stop"`. The platform accepts either stop form. An empty `summarize` object uses the start webhook and the default summary prompt. Relay `start` takes `translation_model` with that default and the same name rule. The REST Calling API start object does not include `translation_model`.
 
 ```yaml
 version: 1.0.0
