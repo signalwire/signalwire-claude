@@ -555,7 +555,7 @@ async def warm_transfer(call, agent_number):
 
 ### Call Whisper (Agent Hears Announcement, Caller Doesn't)
 
-`confirm` runs on the leg `connect` dialed. That document starts with empty `vars` and its own `call` (`call_id`, `from`, `to`, and `direction` for that leg; a B-leg has `parent` and usually `peer` pointing at the A-leg). A-leg `vars` such as `%{vars.caller_name}` are empty there. Use `%{call.from}`, embed the values when you build the A-leg document, or set `confirm` to a URL that looks the caller up by `call.parent` or `call.peer`. The leg that issued `connect` keeps its vars across the bridge. SignalWire clears `call.peer` when that document resumes, so code after `connect` must not rely on it. Docs: https://signalwire.com/docs/platform/voice/call-legs
+`confirm` runs on the leg `connect` dialed, and the two forms see different values. A `confirm` given as a URL is fetched and run there with empty `vars` and that leg's own `call` (`call_id`, `from`, `to`, and `direction`; a B-leg has `parent` and usually `peer` pointing at the A-leg). A-leg `vars` are empty in that document; look the caller up by `call.parent` or `call.peer`. An inline `confirm` has its variable expressions filled in first, on the leg that issued `connect`: `%{vars.x}` reads that leg's variables, `%{call.from}` is that leg's caller, and an unset variable becomes an empty string. The leg that issued `connect` keeps its vars across the bridge. SignalWire clears `call.peer` when that document resumes, so code after `connect` must not rely on it. Docs: https://signalwire.com/docs/platform/voice/call-legs
 
 ```yaml
 - connect:
@@ -715,7 +715,7 @@ ws.on('message', (data) => {
 
 ### Call Variables for Context
 
-**Pass data through this leg.** `%{vars.*}` below expands on the leg that issues `connect`. `confirm` on the dialed leg starts with empty `vars`.
+**Pass data through this leg.** `%{vars.*}` below expands on the leg that issues `connect`. An inline `confirm` is filled in on that leg too; a URL `confirm` starts with empty `vars`.
 
 ```yaml
 - ai:
@@ -811,7 +811,7 @@ async def warm_transfer_with_context(call, agent_number, context):
     url: "say:Please hold while we locate an agent"
 - connect:
     to: "+15551234567"
-    confirm:  # Screening script runs on the answered leg; it does not need A-leg vars
+    confirm:  # Inline: expressions are filled in on this leg, then the script runs on the answered leg
       - prompt:
           play: "say:You have an incoming call. Press 1 to accept"
           max_digits: 1

@@ -351,7 +351,7 @@ Available variables (this leg only):
 - `%{call.parent.call_id}` - On a B-leg, the A-leg's call ID
 - `%{call.peer.call_id}` - On a dialed leg, including `confirm`, usually the A-leg's call ID
 
-`vars` and `call` do not cross legs. A document on the leg `connect` dialed starts with empty `vars` and that leg's own `call`. SignalWire clears `call.peer` when the document that issued `connect` resumes. Docs: https://signalwire.com/docs/platform/voice/call-legs
+`vars` and `call` do not cross legs. A `confirm` given as a URL is fetched and run on the dialed leg with empty `vars` and that leg's own `call`. An inline `confirm` has its variable expressions filled in first, on the leg that issued `connect`: `%{vars.x}` reads that leg's variables, `%{call.from}` is that leg's caller, and an unset variable becomes an empty string. SignalWire clears `call.peer` when the document that issued `connect` resumes. Docs: https://signalwire.com/docs/platform/voice/call-legs
 
 ### Custom Parameters
 
