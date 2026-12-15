@@ -5,6 +5,8 @@ description: "Use when building a SignalWire application, or any telephony, mess
 
 # SignalWire
 
+<!-- Bundled docs verified against live docs: never -->
+
 ## ⚠️ AVOID Deprecated APIs
 
 SignalWire maintains compatibility APIs (LAML/CXML) that should NOT be used for new development:
