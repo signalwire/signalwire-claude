@@ -149,7 +149,7 @@ def webhook(
 
 ### body()
 
-Set the request body. A body forces the request to `POST`, whatever `method` is.
+Set the JSON request body. The platform has no `body` field, so this sets `params`, replacing any `params` already set. The platform sends `params` as the JSON body, not as URL query parameters, expanding templates first. A webhook with `params` is always a POST, whatever its method. Put query-string values for a GET in the URL.
 
 ```python
 def body(self, data: Dict[str, Any]) -> 'DataMap'
@@ -178,7 +178,7 @@ create_ticket = (DataMap("create_support_ticket")
 
 ### params()
 
-Set query parameters for the webhook (alias for body in some contexts).
+Set the JSON request body, written as `params`. Same as `body()`.
 
 ```python
 def params(self, data: Dict[str, Any]) -> 'DataMap'
@@ -299,7 +299,7 @@ check_inventory = (DataMap("check_stock")
 
 ### create_simple_api_tool()
 
-Create a simple API tool with minimal configuration.
+Create a simple API tool with minimal configuration. `body` is set as the webhook's `params`. An empty dictionary is left out.
 
 ```python
 from signalwire import create_simple_api_tool
@@ -348,15 +348,15 @@ agent.register_swaig_function(control_tool.to_swaig_function())
 
 ## Variable Substitution
 
-DataMap supports variable substitution in URLs, bodies, and outputs:
+What a template reads depends on where it is:
 
 | Pattern | Description |
 |---------|-------------|
-| `${args.param}` | Function argument in a URL, body, or expression |
-| `${field}` | Response field at the root of a webhook output |
-| `${nested.field}` | Nested response field in a webhook output |
-| `${array[0].field}` | Array element in a webhook output |
-| `${input.args.x}` | Argument inside a webhook output |
+| `${args.param}` | Function argument in a URL, body, top-level expression, or fallback output |
+| `${field}` | Response field at the root (a webhook's output, expressions, and foreach) |
+| `${nested.field}` | Nested response field from the root (a webhook's output, expressions, and foreach) |
+| `${array[0].field}` | Element of a JSON array response (a webhook's output, expressions, and foreach) |
+| `${input.args.x}` | Argument in a webhook's output, expressions, and foreach (`${args.x}` expands to nothing there) |
 | `${this.field}` | Current item in foreach loop |
 | `${formatted_results}` | Output from foreach processing |
 
