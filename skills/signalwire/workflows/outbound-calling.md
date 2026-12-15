@@ -301,22 +301,31 @@ For real-time call control without SWML, use the Relay SDK:
 ### Python Relay Example
 
 ```python
-from signalwire.relay.consumer import Consumer
+import asyncio
+import os
+from signalwire.relay import RelayClient
 
-class OutboundCaller(Consumer):
-    def setup(self):
-        self.project = os.getenv('SIGNALWIRE_PROJECT_ID')
-        self.token = os.getenv('SIGNALWIRE_API_TOKEN')
+client = RelayClient(
+    project=os.getenv('SIGNALWIRE_PROJECT_ID'),
+    token=os.getenv('SIGNALWIRE_API_TOKEN'),
+)
 
-    async def make_outbound_call(self):
-        call = await self.client.calling.dial(
-            from_number='+15551234567',
-            to_number='+15559876543'
-        )
+async def make_outbound_call():
+    async with client:
+        # dial returns after the destination answers
+        call = await client.dial(devices=[[{
+            'type': 'phone',
+            'params': {
+                'from_number': '+15551234567',
+                'to_number': '+15559876543',
+            },
+        }]])
 
-        await call.wait_for_answered()
-        await call.play_tts(text="Hello from SignalWire!")
+        greeting = await call.play_tts(text='Hello from SignalWire!')
+        await greeting.wait()
         await call.hangup()
+
+asyncio.run(make_outbound_call())
 ```
 
 ### JavaScript/Node.js Relay Example
