@@ -129,7 +129,13 @@ Contains the full request context:
     "argument": {
         "parsed": [...],  # Parsed arguments
         "raw": "..."      # Raw argument string
-    }
+    },
+    "model": "gpt-4o-mini",
+    "turn": 4,                 # once per model turn the caller triggered
+    "step": "lookup",          # when the agent has steps
+    "context": "orders",       # when the agent has steps or contexts ("default" for top-level prompt.steps)
+    "language": "en-US",       # detected language under multilingual, else the current voice
+    "tool_call_id": "call_abc" # omitted when the provider gave no id
 }
 ```
 
@@ -141,6 +147,8 @@ def handle_function(self, args, raw_data):
     caller = raw_data.get("caller_id_num", "unknown")
     global_vars = raw_data.get("global_data", {})
 ```
+
+`tool_call_id` is the model provider's id for this call. A request sent again after a connection error or a `5xx` keeps the same id. Each call the model makes has its own. It is omitted on requests the platform makes on its own, such as `startup_hook` and `hangup_hook`. In a `data_map` expression the same value is `${input.tool_call_id}`, and it is empty when the provider gave no id, never a `global_data` key of that name. `${input.step}`, `${input.context}`, `${input.language}`, `${input.model}`, and `${input.turn}` are the same fields.
 
 ## Parameter Schema
 

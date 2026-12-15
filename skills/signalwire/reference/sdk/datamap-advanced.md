@@ -357,6 +357,10 @@ DataMap supports variable substitution in URLs, bodies, and outputs:
 | `${nested.field}` | Nested response field in a webhook output |
 | `${array[0].field}` | Array element in a webhook output |
 | `${input.args.x}` | Argument inside a webhook output |
+| `${input.tool_call_id}` | This call's id. Empty when the provider gave no id. Never a `global_data` key of the same name |
+| `${input.step}` / `${input.context}` | Current step and context, when the agent has them |
+| `${input.language}` | Detected language under `multilingual`, otherwise the current voice's language code |
+| `${input.model}` / `${input.turn}` | The model the agent's requests go to, and the caller's model-turn count |
 | `${this.field}` | Current item in foreach loop |
 | `${formatted_results}` | Output from foreach processing |
 

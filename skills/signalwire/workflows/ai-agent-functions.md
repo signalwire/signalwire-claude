@@ -23,6 +23,10 @@ SWAIG allows your AI agent to call server-side functions via HTTP POST.
 3. Your server processes the request and returns JSON
 4. AI receives the response and continues the conversation
 
+On standard (text) models, the model may make up to 18 function calls in a row without answering the caller. The 19th is refused, the model is told to answer out loud with what it already has, and its next request asks for no function call. The count starts over when the model answers in words and waits for the caller. The same call, same function and arguments, made a third time is refused. When gates blocked the last attempt, the refusal says the function never ran, to speak to the caller as the block said, and that it can call the function again once the caller has answered. A refused repeat plays no filler. A call to a function that can't run right now (switched off, used up, not in the current step's functions, or a name the agent doesn't have) runs nothing. The result says so and lists the tools available now, and, for a function another step in the current context offers, the steps that offer it. Change that wording with `unavailable_function_response`.
+
+When a reply writes a function call as text instead of making it, such as `confirm_change{"revision": 4}`, that text and the rest of the reply aren't spoken, and the request is sent again silently. A second time, the turn goes to `rescue_model`. A reply counts as writing a call when it has an offered function's name followed by `{` or `(`, or the name of an offered function that contains an underscore, followed by anything. The model can't say a function name that contains an underscore aloud. A line the model writes just before its function call isn't spoken if it hasn't reached speech when the call arrives; the function's filler plays instead. The rest of a sentence the caller already heard begin is finished.
+
 ### SWAIG Request Format
 
 ```json
@@ -38,6 +42,8 @@ SWAIG allows your AI agent to call server-side functions via HTTP POST.
   }
 }
 ```
+
+The request also carries `model` and `turn` (counted once per model turn the caller triggered). When the agent has steps or contexts it includes `step` and `context`. `language` is the caller's detected language under `multilingual`, otherwise the current voice's language code. `tool_call_id` is the model provider's id for this call. A request sent again after a connection error or a `5xx` keeps the same id, so an endpoint can tell a resend from a new call. Each call the model makes has its own id. `tool_call_id` is omitted when the provider gave no id, and on requests the platform makes on its own, such as `startup_hook` and `hangup_hook`.
 
 ### SWAIG Response Format
 
@@ -238,7 +244,7 @@ Return SWML actions from functions to control the call:
 return FunctionResult("Tell the caller the weather in Seattle is sunny and 72°F.")
 ```
 
-`response` is a prompt injected into the model's context, not text spoken verbatim. For exact words, use the `say` action.
+`response` is a prompt injected into the model's context, not text spoken verbatim. For exact words, use the `say` action. The caller can interrupt a `say`, as they can a reply. The model receives that text as its own words, right after the function result: in full when it played, cut where the caller stopped hearing it, or `…` when it never played. The `response` doesn't need to repeat it. On realtime models, the model speaks the text itself.
 
 ### Response with Play Action
 
@@ -301,7 +307,7 @@ result.add_action("toggle_functions", [
 ])
 ```
 
-**settings** - Replaces the model's settings map for the rest of the conversation. Needs `params.swaig_allow_settings` (default `true`). Omitted keys return to the model default.
+**settings** - Changes only the keys you name, for the rest of the call, including across steps. Every other setting, including one set on `prompt`, keeps its current value. A key the model doesn't accept is ignored. Needs `params.swaig_allow_settings` (default `true`).
 
 **unset_global_data / unset_meta_data** - A key string, or an array of keys.
 
@@ -888,7 +894,7 @@ Status moves from `submitted` to `in_progress`, then to `completed`, or to `fail
 
 ## Semantic gates
 
-A semantic gate is a yes/no question checked before a SWAIG function runs. A function has 1–8 gates; all are checked at once. If any fails, the function does not run and the agent gets that gate's `on_fail` (the first failing gate in the list). A check that times out, or whose arguments aren't exactly one JSON object (missing, invalid JSON, trailing text, a repeated key, or a `\u0000` escape), also blocks the function. Each check the decision model answers is billed whether or not the function then runs; a check with video frames is billed as an image check.
+A semantic gate is a question checked before a SWAIG function runs. A function has 1–8 gates; all are checked at once, about one conversation, so `dialogue`, `history`, and `since` must be the same on every gate. If any fails, the function does not run and the agent gets that gate's `on_fail` (the first failing gate in the list). With no failing gate, the first unclear gate supplies its `on_unclear`. A check that times out, whose decision model failed or gave no usable answer, or whose arguments aren't exactly one JSON object (missing, invalid JSON, trailing text, a repeated key, or a `\u0000` escape), also blocks the function. The agent gets `There is a temporary problem and this could not be completed right now.` The exception is the function's first timeout in a row: the agent is told the check didn't finish in time and to call the function again. Each check the decision model answers is billed whether or not the function then runs; a check with video frames is billed as an image check.
 
 A gated function needs a `description` and a `web_hook_url` (its own or from `SWAIG.defaults`; a function from `includes` takes it from the `defaults` that include returns) or a `data_map`. If any gate is invalid, the function is left out of the agent even with `semantic_gates_enabled` set to `false`. A `calling.error` event with `error_reason` `invalid_semantic_gate` names the function and the reason. The Server SDKs check gates when the tool is defined and raise (Python raises `ValueError`) rather than send a function the platform would leave out. If the first definition of a name has no gates, a later gated definition is dropped and the function runs unchecked, with no `calling.error`. The first definition wins, and includes load before `SWAIG.functions`, so define each gated function once and put the gates in the include that returns it.
 
@@ -896,9 +902,14 @@ Docs: https://signalwire.com/docs/platform/ai/semantic-gates and https://signalw
 
 | Field | Required | Notes |
 |-------|----------|-------|
-| `question` | yes | Yes/no, at most 8 KB. Name the input in backticks: `` `conversation` ``, `` `semantic_state` ``, `` `proposed_function` ``, `` `visual_input` ``. Ask one thing per question |
-| `threshold` | yes | Above 0 and at most 1. Use `0.9` or higher for an action that is hard to undo |
-| `on_fail` | yes | What the agent gets instead of the function result |
+| `question` | yes | At most 8 KB. Name the input in backticks: `` `conversation` ``, `` `semantic_state` ``, `` `proposed_function` ``, `` `visual_input` ``. Ask one thing per question |
+| `threshold` | yes | Above 0 and at most 1. The gate passes when the probability of yes is at or above this. Use `0.9` or higher for an action that is hard to undo. A yes under the threshold fails a yes/no gate and is unclear on a gate with `unclear: true`. A three-way gate shares the probability of yes with unclear, so use about `0.6` where a yes/no gate would use `0.8` |
+| `on_fail` | yes | What the agent gets instead of the function result. The response and the action list are filled in once when the call is blocked: `${global_data.*}`, `${args.*}`, the agent's variables, the rest of the request data, and `@{...}` functions. A value brought in is not expanded again. Output that wouldn't parse after expansion is used as written. A `SWML` action keeps its own variable handling. With `post_process: true`, the actions run as expanded at the block. A blocked call's `tool_prompt` reaches realtime models too |
+| `unclear` | no | Default `false`. `true` lets the decision model answer unclear when the conversation doesn't settle the question. A no fails. Unclear, or a yes under the threshold, does not run the function and is not an error |
+| `on_unclear` | no | Same shape and limits as `on_fail`. Write it to ask again, not to refuse. When unset, the agent gets a built-in result telling it to say what it wasn't sure of and ask again plainly. Two unclear results in a row for the same function and the same `semantic_state` ask again; the third counts as a fail and uses `on_fail`. A changed `semantic_state`, or any other result in between, starts the count over |
+| `dialogue` | no | Which conversation the gate judges, case-insensitive. Defaults to the agent's `semantic_gate_dialogue`, which defaults to `window`. `window` sends the newest `history` entries. `proposal` sends only what was said since `semantic_state` last changed, starting at the agent's first turn after that. If the agent has said nothing since, the conversation is empty. With no `semantic_state` set, the window is used |
+| `history` | no | How many conversation entries this function's gates read, a whole number from 1 to 100. Defaults to the agent's `semantic_gate_history` |
+| `since` | no | A mark name set with the `semantic_gate_mark` action. The gate judges from the agent's first turn after the mark. Until the mark is set, `dialogue` applies |
 | `id` | no | 1–64 letters, digits, or underscores, unique on the function. Default ids count, so `gate_2` clashes with a second unnamed gate |
 | `criteria` | no | `true` and/or `false` strings for near misses |
 | `visual_input` | no | Frames to show the gate: `true` is 1, `false` or `0` is none, a whole number up to 5. No frame means the gate fails |
@@ -908,6 +919,10 @@ Docs: https://signalwire.com/docs/platform/ai/semantic-gates and https://signalw
 Call-wide `ai.params`: `semantic_gates_enabled` (default `true`; `false` skips checks), `semantic_gate_timeout_ms` (default `2500`, range 500–10000, clamped), `semantic_gate_history` (default `20`, range 0–100, clamped).
 
 In the Python SDK, pass `SemanticGate` objects as `gates=` on `define_tool()` or `@tool`; `criteria` is spelled `true_means` / `false_means`. In TypeScript, `new SemanticGate(question, threshold, onFail, { id, visualInput })`. Set the call-wide params with `set_semantic_gates()`. Record a fact the gate should trust with `FunctionResult.set_semantic_state()`, read as `global_data.semantic_state`. The key is matched exactly, so `Semantic_State` isn't read. It replaces the whole state: send every field each time, and `{}` to reset. Other `global_data` reaches the decision model only when a question names it, as `${global_data.key}` or `${key}`, so name only values your application set.
+
+A `set_global_data` that changes `semantic_state`, and a `semantic_gate_mark`, take effect as of the start of the result's action list, so a `say` anywhere in the same list is the first turn judged. Setting the same `semantic_state` again marks nothing. `{}` or `unset_global_data` leaves no proposal. Any change to `semantic_state` starts a new proposal, so keep only the proposal there. `semantic_gate_mark` is 1 to 64 letters, digits, or underscores. Setting a mark again moves it. Marks last for the whole call, and step and context changes don't clear them. A call keeps up to 16 mark names, dropping the oldest past that. An invalid name sets nothing. A step's `history` of `hide`, and `isolate` while that step lasts, also removes the caller's earlier words from what the gate sees.
+
+Each checked call adds a `semantic_gates` record on its `swaig_log` entry. `dialogue` is `window`, `proposal`, or `since:<mark>`. A three-way gate has `choice` of `yes`, `no`, or `unclear`. `unclear_limit` is true when a third unclear in a row became a fail. `dispatched` says whether the function ran. An `outcome` of `unclear` isn't an error.
 
 ```python
 from signalwire import FunctionResult, SemanticGate
