@@ -92,12 +92,13 @@ With no `display_name` in the request, the Resource name is the email local part
         "job_title": null,
         "time_zone": "GMT",
         "country": null,
-        "company_name": null
+        "company_name": null,
+        "send_as": "+15551234567"
     }
 }
 ```
 
-Use the top-level `id` for follow-up calls.
+Use the top-level `id` for follow-up calls to the `/api/fabric/resources/subscribers/{id}` endpoints, including the Subscriber's addresses and SIP endpoints. `subscriber.id` is not that id. `subscriber.send_as` is the purchased or verified number the Subscriber sends as its From number when calling a phone number; with no number of its own it returns the SIP profile's `default_send_as`, which is `random` when that isn't set either.
 
 ### Using Basic Auth with Fabric
 
