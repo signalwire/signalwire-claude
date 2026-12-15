@@ -6,6 +6,8 @@ Guide to configuring debug webhooks, post-prompt URLs, and troubleshooting Signa
 
 Debug webhooks send real-time events from your agent to an external URL for monitoring and debugging.
 
+Debug events can also feed live state your server acts on (turn counts, `context_change` confirmation); see [Facts only your code knows](ai-agent-patterns.md#facts-only-your-code-knows).
+
 ### Configuration
 
 **Via Environment Variables:**
