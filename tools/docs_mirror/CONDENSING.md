@@ -164,7 +164,7 @@ Each page belongs to one of two lists in this directory. Both use the same forma
 - `pages.txt`: reference pages to condense. A page is reference when its URL is under `/reference/` or `/apis/`, or when it's a catalog of exact identifiers, such as the TTS voice lists.
 - `watch.txt`: other pages that hold facts, procedures, or limits. These feed hand-written updates.
 
-Skip overviews, conceptual explainers, onboarding, and the changelog. The Compatibility API (LaML/cXML) is out of scope, and so are the Browser SDK and Server SDK docs, which belong to separate SDK skills.
+Skip overviews, conceptual explainers, onboarding, and the changelog. The Compatibility API (LaML/cXML) is out of scope. So are the Browser SDK and Server SDK reference and guides: the SDKs ship docs for each version, and the skill's `workflows/sdk-reference.md` tells agents where to find them.
 
 Two more files hold the state between runs:
 

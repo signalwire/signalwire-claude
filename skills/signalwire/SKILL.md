@@ -80,6 +80,7 @@ SWML documents define call flows, including AI agents (the `ai` method), and SWA
 | Building a voice AI agent (start here) | [Voice AI](workflows/voice-ai.md) |
 | Deciding what code controls and what the prompt guides, carrying context across handoffs, or putting a slow reasoning model behind a tool | [Patterns](workflows/ai-agent-patterns.md), [Slow reasoning behind a tool](workflows/ai-agent-patterns.md#slow-reasoning-behind-a-tool) |
 | Starting an agent with the Agents SDK | [SDK Basics](workflows/ai-agent-sdk-basics.md) |
+| Looking up an SDK class, method, or parameter in any language | [SDK Reference](workflows/sdk-reference.md) |
 | Writing an agent's prompt | [Prompting](workflows/ai-agent-prompting.md) |
 | Writing SWAIG functions, or gating one with a semantic gate | [Functions](workflows/ai-agent-functions.md), [Semantic gates](workflows/ai-agent-functions.md#semantic-gates) |
 | Deploying an agent | [Deployment](workflows/ai-agent-deployment.md) |

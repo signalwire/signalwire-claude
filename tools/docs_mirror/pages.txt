@@ -3,7 +3,7 @@
 # such as the TTS voice lists. Everything else in scope is in watch.txt.
 # One URL per line. Lines starting with # are ignored by docs_mirror.py.
 # '# review:' marks a judgment call; '# skip:' records a page left out and why.
-# Out of scope entirely: Compatibility API (LaML/cXML), Browser SDK and Server SDKs (SDK skills).
+# Out of scope entirely: Compatibility API (LaML/cXML), Browser SDK and Server SDKs (see workflows/sdk-reference.md).
 
 ## SWML
 https://signalwire.com/docs/swml/reference/expressions.md

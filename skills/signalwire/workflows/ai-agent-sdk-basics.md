@@ -23,7 +23,7 @@ Docs: `/docs/server-sdks`
 | C++ | | `github.com/signalwire/signalwire-cpp` |
 | Rust | | `github.com/signalwire/signalwire-rust` |
 
-**Only Python and TypeScript have reference documentation on the docs site.** The other eight link to their GitHub repositories. If you pick Rust, you are reading a README, not a reference — plan accordingly.
+**Only Python and TypeScript have reference documentation on the docs site.** The other eight keep theirs in the repository's `docs/` folder. [SDK Reference](sdk-reference.md) says where to look for each language.
 
 Prerequisites: **Python 3.10+**, **Node.js 18+**.
 
