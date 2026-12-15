@@ -873,8 +873,15 @@ For more webhook testing patterns, see: [Webhooks & Events](webhooks-events.md)
 
 ```yaml
 functions:
-  - name: lookup_info
+  - function: lookup_info
     purpose: "Get information from knowledge base"
+    parameters:
+      type: object
+      properties:
+        question:
+          type: string
+          description: "What to look up"
+      required: [question]
     data_map:
       webhooks:
         - url: "https://your-space.signalwire.com/api/datasphere/documents/search"

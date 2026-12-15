@@ -387,7 +387,7 @@ requests.post(
 )
 ```
 
-**IMPORTANT**: `e911_status` starts as `pending` and becomes `active` once the carrier confirms, typically within a few minutes, or `failed` if the carrier doesn't confirm it. Poll the number, and check the address if it reads `failed`. Status changes do not send a webhook.
+**IMPORTANT**: `e911_status` starts as `pending` and becomes `active` once the carrier confirms, typically within a few minutes. `failed` is set only after a number has been `pending` for 2 hours. The platform keeps checking a `failed` number for 7 days and moves it to `active` if the carrier confirms, so polling code should allow 2 hours and not treat `failed` as final. Check the address if it reads `failed`. Status changes do not send a webhook.
 
 ## Caller ID
 
