@@ -57,6 +57,8 @@ Signed AI agent requests do not follow redirects. A `3xx` is a failed request. A
 
 When an AI agent's POST to a SWAIG `web_hook_url`, to `post_prompt_url`, or to another of its webhook URLs fails to connect, times out, or gets a `5xx`, SignalWire retries it with the same body and the same signature. `data_map` webhooks are not retried. A signature identifies the content of a request, not one delivery, so don't reject a request only because you have seen that signature before. A timeout can deliver the same function call again while the first is still running. Make handlers idempotent.
 
+The Python agent, by default, answers a tool retry that has the same `call_id`, `tool_call_id`, and function name with the first attempt's result. A retry that arrives while the first attempt is still running waits for it. `set_tool_resend_dedupe(False)` runs every request. The record stays in the process, so a retry that reaches another replica runs the tool again. A call the model makes again has a new `tool_call_id` and runs. A request with no `tool_call_id` always runs.
+
 ### Three things builders get wrong
 
 **1. Hash the exact public-facing URL you configured in the Dashboard.** A proxy that rewrites host or scheme changes the hashed string, and a perfectly valid signature then fails to verify. The docs' own troubleshooting section leads with this, because it is the most common cause. For a call request, strip embedded credentials before you hash. When the query string changes per call — the Server SDK's per-call token does this — rebuild the URL from your public base URL plus the path and query string you received. Don't hard-code it.
@@ -587,7 +589,7 @@ def transfer(self, args, raw_data):
 ## Gotchas
 
 - **`pay` takes `security_code` and `postal_code` as strings.** Pass `"true"`. JSON booleans are rejected.
-- **Run `pay` before `set ai_response`.** `set` expands `${pay_result}` when it runs, so it has to come after `pay`. The SDK's `.pay(ai_response=)` helper emits that order.
+- **Run `pay` before `set ai_response`.** `set` expands `${pay_result}` when it runs, so it has to come after `pay`. The SDK's `.pay(ai_response=)` helper emits that order. Its default text is `The payment status is ${pay_result}, do not mention anything else about collecting payment if successful.`
 - **`pay` from a SWAIG function needs `swaig_allow_swml`.** It's on by default. When it's off, the `pay` step is skipped.
 - **`${pay_payment_results}` leaves the expiry and postal code unmasked.** Only the card number and CVV are masked, and the object stays on the call until it ends. Keep it out of `ai_response`, post-call summaries, and later functions; `${pay_result}` is all the model needs.
 - **`set_global_data` replaces a whole top-level key.** Each tool gets its own copy of `global_data` when it's called, so two tools that read and rewrite the same key lose one update. An increment such as `pin_attempts + 1` is that read-modify-write.

@@ -74,6 +74,10 @@ class MyAgent(AgentBase):
         return FunctionResult(f"Account {account_number} has a balance of $1,234.56")
 ```
 
+`define_tool()` and `@AgentBase.tool` default `secure` to `True`. The handler may be an `async def`. What it returns is what the model treats as the outcome: a `FunctionResult` or a dict with `response` or `action` is sent as it is, any other dict is JSON, an empty dict means the outcome is unknown, and `None` sends "Function executed successfully". Raise `ToolRefusal` to decline with a known outcome. Any other exception is logged and not sent. The model is told the function failed before it finished.
+
+`vouched=True` adds a required `data_supplied_by_user` argument and skips the handler unless the model sends `true`. `needs_conversation=True` turns on `swaig_post_conversation`, so every tool request carries the call log, unless that parameter was set to `False`. `set_nullable_optional_parameters(True)` lets optional arguments take `null`, which strict schemas require. A `null` reaches the handler as an argument that wasn't given. `define_native_tool(name, description)` describes a function the platform implements itself (`web_hook_url: "native"`), so a step's function list can name it. Parameter list: [AgentBase reference](../reference/sdk/agent-base.md#define_tool).
+
 ### Pattern 2: SWML Function Metadata
 
 ```yaml
@@ -908,6 +912,8 @@ Docs: https://signalwire.com/docs/platform/ai/semantic-gates and https://signalw
 Call-wide `ai.params`: `semantic_gates_enabled` (default `true`; `false` skips checks), `semantic_gate_timeout_ms` (default `2500`, range 500–10000, clamped), `semantic_gate_history` (default `20`, range 0–100, clamped).
 
 In the Python SDK, pass `SemanticGate` objects as `gates=` on `define_tool()` or `@tool`; `criteria` is spelled `true_means` / `false_means`. In TypeScript, `new SemanticGate(question, threshold, onFail, { id, visualInput })`. Set the call-wide params with `set_semantic_gates()`. Record a fact the gate should trust with `FunctionResult.set_semantic_state()`, read as `global_data.semantic_state`. The key is matched exactly, so `Semantic_State` isn't read. It replaces the whole state: send every field each time, and `{}` to reset. Other `global_data` reaches the decision model only when a question names it, as `${global_data.key}` or `${key}`, so name only values your application set.
+
+The platform expands `${...}` in a gate's output once, from the call's data. `unclear=True` lets the decision model answer yes, no, or unclear. A yes below `threshold` counts as unclear. The function does not run. The AI gets `on_unclear`, which should ask again. Without `on_unclear`, the platform asks again. Two unclear answers in a row for the same function and `semantic_state` ask again, and the third counts as a fail. `dialogue` is `"window"` (the newest entries) or `"proposal"` (the entries since `semantic_state` last changed). `history` is a whole number from 1 to 100. `since` is a mark name. `FunctionResult.set_semantic_gate_mark(name)` sets it. The name is 1 to 64 letters, digits, or underscores. The gate judges from the agent's first turn at or after the mark, up to `history` entries. Until the mark is set, the gate judges its dialogue as usual. Every gate on one function must set the same `dialogue`, `history`, and `since`, or leave them all unset, or defining the tool raises `ValueError`. `set_semantic_gates(dialogue=)` sets the agent-wide dialogue. The platform default is `"window"`. A gate's own `dialogue`, `history`, and `since` replace those settings for its function. `FunctionResult.back_to_back_functions(False)` makes the model answer in words after every later function result. `"forever"` is the call's default and turns chaining back on.
 
 ```python
 from signalwire import FunctionResult, SemanticGate

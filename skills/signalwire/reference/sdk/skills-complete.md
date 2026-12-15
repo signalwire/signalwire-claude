@@ -425,13 +425,14 @@ The SDK includes a powerful local search system for document retrieval.
 Use the CLI to build an index:
 
 ```bash
-# Index documents
-python -m signalwire_agents.search.build_index \
-    --input /path/to/documents \
-    --output /path/to/index \
-    --chunk-size 500 \
-    --chunk-overlap 50
+# Index documents. Requires signalwire-sdk[search].
+sw-search ./docs --output knowledge.swsearch
+sw-search ./docs --output acme.swsearch --query-stopwords "Acme,Acme Cloud"
 ```
+
+`--query-stopwords` records terms every document is about. Search drops them from queries before embedding and keyword matching, unless fewer than two content words would remain, so "what is Acme" still searches for Acme. Matching is case-insensitive, on word boundaries, and takes a possessive with it. Terms may be phrases. The search command, the search service, and the `native_vector_search` skill apply them. In remote mode the skill leaves it to the search server.
+
+A pre-chunked JSON chunk can set `rank_weight` in its `metadata` to demote a secondary source. Search multiplies the chunk's score by it, and only demotes: the value must be greater than `0` and at most `1`. Other values are ignored. Search treats a chunk's `document` metadata, else `url`, else `source`, else its file, as its document when it limits how many results come from one document.
 
 **Supported document formats:**
 - PDF (.pdf)

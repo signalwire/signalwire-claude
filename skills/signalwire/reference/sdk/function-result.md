@@ -183,6 +183,55 @@ return FunctionResult("Starting quality monitoring.").tap(
 )
 ```
 
+### change_voice()
+
+Replace the current language's voice for the rest of the call. One voice in the `engine.voice:model` form, or a list of up to 8. The first speaks, and the platform tries the others in order when it fails, then the agent's fallback voices. The new voice starts with the next batch of speech, not mid-utterance, and can be a different TTS engine. A one-item list is sent as a list. An empty string, an empty list, more than 8 voices, or a non-string entry raises `ValueError`.
+
+```python
+return FunctionResult("Switching voices.").change_voice(
+    ["elevenlabs.josh", "cartesia.kurt"]
+)
+```
+
+### no_barge_next_response()
+
+Make the next spoken reply play in full. From the start of the next request until a reply that speaks has played, the caller's words neither cut that reply off nor cancel its request. They are held and delivered after the reply. For a semantic gate, an answer the caller began during the reply counts as interrupting it at that point.
+
+```python
+return (FunctionResult("Read the full terms to the caller.")
+        .no_barge_next_response())
+```
+
+### refresh_step()
+
+Re-enter the current step so its text is expanded from the current global data and its history mode applies again. Pass the step the call is in. This is the same action as `swml_change_step(step_name)`. The platform expands `${global_data.*}` when the step is entered, and again in place before a request when a value that text reads has changed. Realtime models keep the values from when the step was entered. Under `"hide"`, re-entering also drops the step's dialogue so far from the model's context.
+
+```python
+return (FunctionResult("Added the drink.")
+        .update_global_data({"order_total": "$14.50"})
+        .refresh_step("take_order"))
+```
+
+### set_semantic_gate_mark()
+
+Set a named mark that a semantic gate with `since=name` judges from. The name is 1 to 64 letters, digits, or underscores. The gate judges the dialogue from the agent's first turn at or after the mark, up to its `history` entries. Until the mark is set, the gate judges its dialogue as usual. The mark dates from the start of this result's action list, so a `say()` anywhere in the same result falls after it. Setting the mark again moves it. Marks last for the rest of the call.
+
+### back_to_back_functions()
+
+Set whether the model can call another function right after a function result, without answering the caller in words first. The setting lasts for the rest of the call, including a setting made by a semantic gate's `on_fail`. It applies to the text pipeline only. Realtime models don't read it.
+
+- `"forever"` — the model chains functions freely. This is the call's default
+- `False` — the model answers in words after every function result
+- `True` — while chaining is off, allow one more chain, then chaining is off again. `True` never lowers `"forever"`
+
+Any other value raises `ValueError`. After a refused gate turns chaining off, return `"forever"` from a later result to turn it back on. Otherwise every later function result needs a spoken answer after it.
+
+### update_settings()
+
+Update AI runtime settings for later turns. Each key you name replaces its current value. Every other setting keeps its value, including any the prompt set. A key the model doesn't take is ignored. A key can't be removed: set it to the value you want, such as the model's default.
+
+`set_end_of_speech_timeout()` and `set_speech_event_timeout()` take milliseconds, or a duration string such as `"1.5s"` or `"500ms"`. The platform takes any positive value, with no upper limit, and ignores zero or less. `hold()` timeout is seconds, clamped to 0–900, or a duration string such as `"2m"`, `"1m30s"`, or `"1:30"`. A duration outside 0–900 seconds, or one the platform can't read, holds for the 300-second default instead. An empty or blank `hold()` timeout string raises `ValueError`.
+
 ## Action Reference
 
 ### transfer
@@ -544,4 +593,4 @@ result = FunctionResult("Goodbye!", post_process=True).add_action("hangup", {})
 2. **Use post_process for goodbyes** - Ensures the AI finishes speaking before hangup
 3. **Chain actions logically** - Actions execute in order, plan accordingly
 4. **Keep responses conversational** - The response becomes the AI's speech
-5. **Handle errors gracefully** - Return helpful error messages, not exceptions
+5. **Handle errors gracefully** - Return a `FunctionResult`, or raise `ToolRefusal` to decline with a known outcome. Any other exception is logged and not sent. The model is told the function failed before it finished, so whether it took effect is unknown

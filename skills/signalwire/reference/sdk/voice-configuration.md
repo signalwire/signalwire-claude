@@ -19,7 +19,7 @@ def add_language(
     self,
     name: str,
     code: str,
-    voice: str,
+    voice: str | list[str],
     speech_fillers: Optional[List[str]] = None,
     function_fillers: Optional[List[str]] = None,
     engine: Optional[str] = None,
@@ -30,11 +30,11 @@ def add_language(
 **Parameters:**
 - `name` - Human-readable language name (e.g., "English", "Spanish")
 - `code` - Language code (e.g., "en-US", "es-MX", "fr-FR")
-- `voice` - TTS voice identifier (see formats below)
+- `voice` - One TTS voice, or a list of up to 8 (see formats below)
 - `speech_fillers` - Phrases for natural speech pauses
 - `function_fillers` - Phrases while executing functions
-- `engine` - Explicit TTS engine name
-- `model` - Explicit TTS model name
+- `engine` - Explicit TTS engine name. Not allowed with a list of voices
+- `model` - Explicit TTS model name. Not allowed with a list of voices
 
 **Returns:** Self for method chaining
 
@@ -63,6 +63,37 @@ agent.add_language(
     model="eleven_turbo_v2_5"
 )
 ```
+
+#### A list of voices
+
+A list holds up to 8 voices, each in the `engine.voice:model` form. The first voice speaks, and the platform tries the rest in order when it fails. A list is sent as written, even with one item, and cannot be combined with `engine` or `model`. An empty voice, an empty list, more than 8 voices, a non-string entry, or a list combined with `engine` or `model` raises `ValueError`.
+
+```python
+agent.add_language(
+    "English", "en-US",
+    ["elevenlabs.rachel:eleven_flash_v2_5", "cartesia.kurt"],
+)
+```
+
+After that list, the platform tries `set_fallback_voice()`, then its own last resort.
+
+### set_agent_voice() / set_fallback_voice() / set_default_voice()
+
+Each takes one `engine.voice:model` voice, or a list of up to 8. `None` clears the setting. A one-item list stays a list.
+
+The platform tries voices in this order: the language's own voice or list, the fallback list, and the platform's own last resort.
+
+- `set_agent_voice(voice)` sets the `ai` verb's own `voice`. The platform uses it only when the agent has no languages and isn't multilingual. It is not a fallback for a language: a language with no voice of its own, and none from `set_default_voice()`, isn't added.
+- `set_fallback_voice(voice)` sets `fallback_voice`. Those voices are tried once the language's voices, or the agent's, have all failed.
+- `set_default_voice(voice)` fills the voices the agent leaves empty: its own voice when it has no languages, a language with no voice, and a multilingual language with no voice. It doesn't fill `fallback_voice` or a `change_voice()`. A voice the agent sets with `set_agent_voice()`, `add_language()`, or `set_multilingual()` takes precedence. A mapping from language codes to a voice or a list uses a `"default"` entry for the rest. The platform matches a language by its exact code, then by its base language (`es` for `es-MX`), then by `"default"`. When the agent is multilingual but lists no languages of its own, the mapping's languages become them; `default_voice` alone doesn't make the agent multilingual. The SDK sets the SWML variable `default_voice` with a `set` verb just before the `ai` verb.
+
+```python
+agent.add_language("English", "en-US", ["elevenlabs.rachel:eleven_flash_v2_5", "cartesia.kurt"])
+agent.set_fallback_voice(["rime.spore:arcana", "elevenlabs.josh"])
+agent.set_default_voice({"es": "elevenlabs.lucia", "default": "rime.spore"})
+```
+
+Mid-call, `FunctionResult.change_voice()` replaces the current language's voice from the next batch of speech on, never in the middle of an utterance, and stays with that language for the rest of the call. A list gives fallbacks. When every voice in the list fails, the platform moves on to the agent's fallback voices.
 
 ### set_languages()
 

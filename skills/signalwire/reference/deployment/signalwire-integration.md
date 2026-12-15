@@ -245,7 +245,7 @@ curl -X POST "https://${SIGNALWIRE_SPACE_NAME}.signalwire.com/api/relay/rest/pho
   -d '{"number": "+12065551234"}'
 ```
 
-Python and TypeScript Server SDKs pass the same parameter name. `RestClient()` reads `SIGNALWIRE_PROJECT_ID`, `SIGNALWIRE_API_TOKEN`, and `SIGNALWIRE_SPACE` (the full hostname, such as `myspace.signalwire.com`).
+Python and TypeScript Server SDKs pass the same parameter name. `RestClient()` reads `SIGNALWIRE_PROJECT_ID`, `SIGNALWIRE_API_TOKEN`, and `SIGNALWIRE_SPACE` (the full hostname, such as `myspace.signalwire.com`). `AIChatClient` reads `SIGNALWIRE_SPACE` as that hostname or as the bare space name. `RelayClient` connects to `relay.signalwire.com` by default. It takes its host from the `host` argument, then `SIGNALWIRE_RELAY_HOST`, then `SIGNALWIRE_SPACE`. Set `SIGNALWIRE_RELAY_HOST=relay.signalwire.com` in any environment that sets `SIGNALWIRE_SPACE`. `SIGNALWIRE_SPACE_NAME` is the bare name for CLI and dashboard links. No client reads it. The env files `sw-agent-init` and `sw-agent-dokku` generate set `SIGNALWIRE_RELAY_HOST` to `relay.signalwire.com` and `SIGNALWIRE_SPACE` to the hostname.
 
 ```python
 from signalwire.rest import RestClient

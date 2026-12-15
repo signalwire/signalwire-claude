@@ -231,6 +231,24 @@ def test_on_swml_request_vip(agent):
     assert "VIP" in prompt
 ```
 
+## CallSimulator
+
+`swaig-test` runs one tool call. `CallSimulator` runs a sequence through a simulated call and checks each call the way the platform does, without the platform or a model. Your test says what the caller says and which tools the model calls.
+
+A tool the current step's function list doesn't offer does not run. The model gets the platform's reply naming the tools it has, or the agent's `unavailable_function_response` when one is set. A gated tool runs only when your `gates` callback passes every gate. Without a callback, every gate passes. Return `True` or a probability at or above the gate's threshold to pass, `False` or a probability below it to fail, or `"unclear"`. A result's actions change the call: global data, the step and context, which functions are on, and the end of the call. A `post_process` result's actions wait for the next `agent_says()`. DataMap tools need a stub in `stubs`, or calling one raises `ValueError`. The simulator does not run a model, gather questions, or the gates' decision model.
+
+```python
+from signalwire.testing import CallSimulator
+
+sim = CallSimulator(agent)
+blocked = sim.call("place_order")
+# blocked.ran is False and blocked.blocked_by is "step" when that step doesn't offer it
+outcome = sim.call("review_order")
+# outcome.ran is True, and sim.step is the step the result moved to
+```
+
+`SimulatedCall.ran` is whether the handler or stub ran. `blocked_by` is `"step"` or the id of the gate that blocked the call. `result` is the dict the platform gets.
+
 ## Integration Testing
 
 ### Local Server Testing

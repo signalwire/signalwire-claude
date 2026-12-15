@@ -6,11 +6,11 @@ Prefab agents are ready-to-use agent templates for common use cases. They provid
 
 ```python
 from signalwire.prefabs import (
+    Department,
+    FrontDeskAgent,
     InfoGathererAgent,
-    FAQBotAgent,
-    ConciergeAgent,
+    PersonalAssistantAgent,
     SurveyAgent,
-    ReceptionistAgent
 )
 ```
 
@@ -18,11 +18,20 @@ from signalwire.prefabs import (
 
 | Prefab | Use Case |
 |--------|----------|
+| `FrontDeskAgent` | Put callers through to departments, book appointments, take messages, and answer from documents |
+| `PersonalAssistantAgent` | Answer the phone for one person and ring them with a whisper |
 | `InfoGathererAgent` | Collect answers to a series of questions |
-| `FAQBotAgent` | Answer frequently asked questions |
-| `ConciergeAgent` | Virtual concierge services |
 | `SurveyAgent` | Conduct automated surveys |
-| `ReceptionistAgent` | Screen calls and route to departments |
+
+`FrontDeskAgent` and `PersonalAssistantAgent` take the operations task packs for appointments, messages, and answers from documents. See the prefab reference for those packs.
+
+These prefabs are deprecated. They still work. Constructing one raises `DeprecationWarning`, which Python's default filters show when the agent is made in your main script, under pytest, or with `-W`:
+
+| Prefab | Use instead |
+|--------|-------------|
+| `ConciergeAgent` | `FrontDeskAgent` with the appointments pack for bookings. Its availability check answers yes for any listed service, with no calendar behind it. Use `InfoBotKnowledge` for amenities and hours |
+| `FAQBotAgent` | `InfoBotKnowledge`, which answers from any search you give it, including a list of questions and answers |
+| `ReceptionistAgent` | `FrontDeskAgent`, whose departments can say when they take calls, and which takes a message when one doesn't |
 
 ---
 
@@ -204,7 +213,51 @@ class MySurveyAgent(SurveyAgent):
 
 ---
 
+## FrontDeskAgent
+
+A business's front desk. It puts callers through to the department they ask for while that department takes calls, and books appointments, takes messages, and answers from documents when you give it those packs.
+
+`role` is required and keyword-only, as are the parameters below `name` (`name` defaults to `"front_desk"`). `departments` maps the name callers use to a `Department(description, to, open=None)`. `description` is what callers go there for, as the model reads it. `to` is an E.164 number or a SIP address. `open(call)` returns whether the department takes calls now. It may be `async`. `None` means always.
+
+The departments become a `transfer_to_human` tool with a `to` argument listing the department names. The tool runs as soon as the caller names a department, without first asking whether they want a person. An open department is a permanent `connect` (`final=True`), so the call leaves the agent. A closed department, or a request from a chat, is refused, and the model offers a message when a `Messages` pack is set.
+
+```python
+from signalwire.operations import Messages
+from signalwire.prefabs import Department, FrontDeskAgent
+
+def billing_open(call):
+    return True  # replace with your own business-hours check
+
+desk = FrontDeskAgent(
+    role="You answer the phone for Bayside Dental. You are warm and brief.",
+    departments={
+        "billing": Department("questions about a bill", "+15550100001", open=billing_open),
+    },
+    messages=Messages(save=lambda call, message: print(message)),
+)
+```
+
+## PersonalAssistantAgent
+
+Answers the phone for one person. It asks who is calling and what it's about, then rings them. The caller hears ringing. When the person answers, they hear a whisper and press the accept key (default `"1"`, one of `0`-`9`, `*`, or `#`) to take the call. The calls are joined. When the joined call ends, the caller's call ends too. If the person doesn't answer or doesn't take the call, the assistant carries on and offers a message or a time on the calendar when those packs are set. In a chat, nobody is put through.
+
+`role`, `owner`, and `reach` are required and keyword-only. `reach` is an E.164 number or a SIP address. `available(call)` returns whether the person is taking calls now. `None` means always. `caller_id` of `None` shows the caller's own number. `ring_seconds` defaults to 20. `answer_seconds` defaults to 15. The put-through tool is named `put_through`.
+
+```python
+from signalwire.operations import Messages
+from signalwire.prefabs import PersonalAssistantAgent
+
+assistant = PersonalAssistantAgent(
+    role="You answer Ann Lee's phone. You are friendly and brief.",
+    owner="Ann",
+    reach="+15550100002",
+    messages=Messages(save=lambda call, message: print(message)),
+)
+```
+
 ## ConciergeAgent
+
+Deprecated. See the table above. The class still works.
 
 Acts as a virtual concierge providing information about services, amenities, and making reservations.
 
@@ -293,6 +346,8 @@ agent.run()
 
 ## FAQBotAgent
 
+Deprecated. Use `InfoBotKnowledge`. The class still works.
+
 Answers frequently asked questions using skills and configured knowledge.
 
 ### Basic Usage
@@ -318,6 +373,8 @@ agent.run()
 ---
 
 ## ReceptionistAgent
+
+Deprecated. Use `FrontDeskAgent`. The class still works.
 
 Screens incoming calls, collects caller information, and routes to appropriate departments.
 
@@ -392,9 +449,10 @@ Deploy multiple prefab agents together:
 ```python
 from signalwire import AgentServer
 from signalwire.prefabs import (
+    Department,
+    FrontDeskAgent,
     InfoGathererAgent,
     SurveyAgent,
-    ConciergeAgent
 )
 
 server = AgentServer(host="0.0.0.0", port=3000)
@@ -408,9 +466,12 @@ survey = SurveyAgent(survey_name="Feedback", questions=[...])
 survey.add_language("English", "en-US", "rime.spore")
 server.register(survey, "/survey")
 
-concierge = ConciergeAgent(venue_name="Hotel", services=[...], amenities={...})
-concierge.add_language("English", "en-US", "rime.spore")
-server.register(concierge, "/concierge")
+desk = FrontDeskAgent(
+    role="You answer the phone for the hotel. You are warm and brief.",
+    departments={"front desk": Department("room and stay questions", "+15551230000")},
+)
+desk.add_language("English", "en-US", "rime.spore")
+server.register(desk, "/desk")
 
 server.run()
 ```

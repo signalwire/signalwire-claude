@@ -63,7 +63,7 @@ import { AgentBase, FunctionResult } from '@signalwire/sdk';
 | Testing and troubleshooting | `/docs/server-sdks/guides/testing`, `troubleshooting` |
 | Deployment | `/docs/server-sdks/guides/docker-kubernetes`, `serverless`, `cgi-mode`, `production`, `deploy` |
 | Relay and REST clients | `/docs/server-sdks/guides/relay-client`, `rest-client` |
-| Prefab agents | `/docs/server-sdks/guides/concierge`, `receptionist`, `survey`, `faq-bot`, `info-gatherer` |
+| Prefab agents | `/docs/server-sdks/reference/python/agents/prefabs` (`FrontDeskAgent`, `PersonalAssistantAgent`, `survey`, `info-gatherer`). The concierge, receptionist, and faq-bot guides are deprecated |
 | MCP gateway | `/docs/server-sdks/guides/mcp-gateway` |
 
 ## Related Workflows
@@ -352,7 +352,9 @@ swaig-test my_agent.py --interactive
 > call transfer_funds from_account="123" to_account="456" amount=100
 ```
 
-For complete testing patterns with pytest and integration tests, see: [AI Agent Testing](ai-agent-testing.md)
+`sw-pydocs` prints the installed SDK's topics, signatures, and docs. `sw-pydocs api AgentBase.define_tool` prints one signature. `python -m signalwire` runs the same command.
+
+For pytest, `CallSimulator`, and integration tests, see: [AI Agent Testing](ai-agent-testing.md)
 
 ## Simple Examples
 
