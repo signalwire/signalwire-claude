@@ -242,31 +242,21 @@ sections:
 
 ### Recording Management
 
-```python
-@app.route('/video/recording-ready', methods=['POST'])
-def handle_recording():
-    data = request.json
-
-    recording_url = data.get('recording_url')
-    room_id = data.get('room_id')
-
-    # Upload to cloud storage
-    upload_to_s3(recording_url, f"recordings/{room_id}.mp4")
-
-    # Send to participants
-    participants = get_room_participants(room_id)
-    for participant in participants:
-        send_email(
-            to=participant.email,
-            subject='Meeting Recording Available',
-            body=f'Your recording is ready: {recording_url}'
-        )
-
-    return jsonify({"status": "ok"}), 200
 ```
+GET https://{space}.signalwire.com/api/video/room_recordings
+```
+
+```python
+recordings = requests.get(
+    f"{space_url}/api/video/room_recordings",
+    auth=HTTPBasicAuth(project_id, api_token),
+).json()["data"]
+```
+
+List finished recordings with [List room recordings](https://signalwire.com/docs/apis/rest/video/room-recordings/list-room-recordings). The call takes a token with the Video scope. The media link on each item is `uri`.
 
 ## Next Steps
 
-- [Webhooks & Events](webhooks-events.md) - Track video room events
+- [List room recordings](https://signalwire.com/docs/apis/rest/video/room-recordings/list-room-recordings) - Finished room recordings
 - [Fabric & Relay](fabric-relay.md) - Advanced video integration
 - [Authentication](authentication-setup.md) - Token management and security
