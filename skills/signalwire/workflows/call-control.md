@@ -993,13 +993,13 @@ sections:
 - switch:
     variable: connect_failed_reason
     case:
-      no_answer:
+      noAnswer:
         - play: { url: "say:No answer. Leaving voicemail." }
         - transfer: { dest: voicemail }
       busy:
         - play: { url: "say:Line is busy. Leaving voicemail." }
         - transfer: { dest: voicemail }
-      declined:
+      decline:
         - play: { url: "say:Call was declined. Leaving voicemail." }
         - transfer: { dest: voicemail }
     default:
