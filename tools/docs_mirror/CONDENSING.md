@@ -168,10 +168,10 @@ Skip overviews, conceptual explainers, onboarding, and the changelog. The Compat
 
 Two more files hold the state between runs:
 
-- `manifest.json` records the hash of each page as last processed, for both lists. Commit it. The first `check` runs without it and reports every page as new.
+- `manifest.json` records the hash of each page as last processed, for both lists. Commit it. The first `check` runs without it and reports every page as new. Read and update the copy on the `docs-mirror` branch while its pull request is open (see [The pull request](#the-pull-request)), so pages already handled there aren't reported again.
 - `cache/` holds the raw pages from the latest fetch. It is ignored by git; delete it whenever you like.
 
-- **Daily:** run `tools/docs_mirror/docs_mirror.py check --manifest tools/docs_mirror/manifest.json --urls-file tools/docs_mirror/pages.txt --urls-file tools/docs_mirror/watch.txt`. Pass both lists. A recorded page is reported as removed when it is gone, or when it is in neither `pages.txt` nor `watch.txt`.
+- **Daily:** start on the `docs-mirror` branch, as described in [The pull request](#the-pull-request). Then run `tools/docs_mirror/docs_mirror.py check --manifest tools/docs_mirror/manifest.json --urls-file tools/docs_mirror/pages.txt --urls-file tools/docs_mirror/watch.txt`. Pass both lists. A recorded page is reported as removed when it is gone, or when it is in neither `pages.txt` nor `watch.txt`.
   - For each changed or new page in `pages.txt`, run `tools/docs_mirror/docs_mirror.py fetch --out tools/docs_mirror/cache <url>`, and condense it from the copy in `tools/docs_mirror/cache/`. A new page is condensed and verified as above; a page that already has a condensed file is updated as described in [Updating a changed page](#updating-a-changed-page).
   - For each changed or new page in `watch.txt`, fetch it the same way and update the hand-written files as described in [Docs outside the reference](#docs-outside-the-reference).
   - Once a page is handled (it passes verification, or its hand-written update is done), mark it processed with `tools/docs_mirror/docs_mirror.py record --cache tools/docs_mirror/cache --manifest tools/docs_mirror/manifest.json <url>`. This stores the hash of the copy you worked from. Don't record a page you couldn't finish; the next run reports it again.
@@ -197,9 +197,13 @@ Two more files hold the state between runs:
 - **When a skipped page changes substantially:** check it against the scope rule again, because it may now hold facts.
 - **Quarterly:** check every page in the product indexes against the scope rule to catch restructuring.
 
-## Opening the pull request
+## The pull request
 
-- Branch each run's changes from `main`, in a pull request of their own. Don't stack one run's pull request on another's: pull requests merge in any order.
+Every run's changes go in one pull request, from a branch named `docs-mirror`. Every run commits `manifest.json`, so separate pull requests would conflict on it, and a page handled in an unmerged pull request would be reported again the next day.
+
+- **If a `docs-mirror` pull request is open,** check out its branch and merge `main` into it before running `check`. Add the run's commits to it and push. Add the run's report to the pull request description under a heading with the date.
+- **If none is open,** create `docs-mirror` from `main` (delete an old branch of that name first), run the routine, push, and open the pull request.
+- Ask for it to be merged every few days, so it stays reviewable. After it merges, the next run starts a new one from `main`.
 - Don't change `version` in `.claude-plugin/`. A check fails any pull request that does; the release workflow sets it after merge (see `RELEASING.md`).
 - The repository is public. Keep internal names, tools, people, and processes out of commit messages, pull request descriptions, and committed files.
 - List any likely mistakes you found in the live docs, so they can be fixed at the source.
