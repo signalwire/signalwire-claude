@@ -160,7 +160,7 @@ Docs: https://signalwire.com/docs/swml/reference/calling/join-conference
 | `start_on_enter` | boolean, `true` | This participant can start the conference, once `min_participants` is also reached |
 | `end_on_exit` | boolean, `false` | End the conference when this participant leaves |
 | `wait_url` | string | Fetched with GET while waiting for the conference to start. Default hold music if unset; `""` plays silence |
-| `max_participants` | integer | Maximum participants. Set when the conference is created. See [Gotchas](#gotchas) |
+| `max_participants` | integer, `100000` | Maximum participants. Set when the conference is created. See [Gotchas](#gotchas) |
 | `min_participants` | integer, `2` | Participants required before the conference starts (1 up to `max_participants`). A single participant with `start_on_enter` can start it when this is `1` |
 | `emit_call_quality` | boolean, `false` | When `true`, send `participant-call-quality` when this participant leaves, if statistics are available. Include `leave` in `status_callback_event` |
 | `record` | string, `do-not-record` | `do-not-record` or `record-from-start` |
@@ -619,8 +619,8 @@ Docs: https://signalwire.com/docs/swml/reference/calling/pay
 | `description` | string | Custom payment description passed in the request |
 | `input` | string, `dtmf` | Collection method (`dtmf` only). While entering, `#` submits immediately, `*` cancels |
 | `language` | string, `en-US` | Prompt language |
-| `max_attempts` | integer, `1` | Attempts per payment detail, from `1` to `3`. Values outside that range are ignored and `1` is used |
-| `min_postal_code_length` | integer, `0` | Minimum postal code length |
+| `max_attempts` | integer or numeric string, `1` | Attempts per payment detail, from `1` to `3`. Values outside that range are ignored and `1` is used |
+| `min_postal_code_length` | integer or numeric string, `0` | Minimum postal code length |
 | `parameters` | array of `{name, value}` | Custom key-value parameters forwarded to your processor |
 | `payment_method` | string, `credit-card` | `credit-card` or `ach-debit` (routing number and account number) |
 | `bank_account_type` | string, `consumer-checking` | Sent for `ach-debit`: `consumer-checking`, `consumer-savings`, or `commercial-checking` |
@@ -628,10 +628,12 @@ Docs: https://signalwire.com/docs/swml/reference/calling/pay
 | `prompts` | array | Custom prompts per step (below); defaults used for omitted steps |
 | `security_code` | string, `"true"` | Quoted string. An unquoted boolean is rejected. `"true"` (and `t`/`yes`/`on`/`enabled`/`active`/`allow`, or a non-zero whole number) prompts; any other value turns the prompt off |
 | `status_url` | string | URL POSTed on each status change (`calling.call.pay`) |
-| `timeout` | integer, `5` | Seconds to wait for the next digit before validating. Values below `3` are ignored and `5` is used |
+| `timeout` | integer or numeric string, `5` | Seconds to wait for the next digit before validating. Values below `3` are ignored and `5` is used |
 | `token_type` | string, `reusable` | `one-time` or `reusable` |
 | `valid_card_types` | string, `visa mastercard amex` | Space-separated allowed card types (`visa`, `mastercard`, `amex`, `maestro`, `discover`, `jcb`, `diners-club`) |
 | `voice` | string, `woman` | TTS voice for prompts |
+
+`max_attempts`, `min_postal_code_length`, and `timeout` each accept a numeric string or a SWML variable.
 
 Each `prompts[]` entry: `for` (step: `payment-card-number`, `expiration-date`, `security-code`, `postal-code`, `payment-processing`, `payment-completed`, `payment-failed`, `payment-canceled`), `play` (array of `{type: audio|tts|silence|ringtone, params}`; when present, even empty, it takes precedence), or `actions` (array of `{type: Say|Play, phrase}`, ignored when `play` is set), plus optional `attempt` (space-separated `"1"`, `"2"`, `"3"`, default `"1 2 3"`; counted per payment detail), `card_type`, and `error_type` filters (error types include `timeout`, `invalid-card-number`, `invalid-date`, `invalid-security-code`, `card-declined`, `bank-account-declined`, etc.). `payment-completed` plays on any HTTP `200` from the connector, including a decline, so check `pay_result`.
 
@@ -944,5 +946,5 @@ Some of these behaviors are not on the docs site.
 - **Jump limit.** A call is limited to 32 combined `transfer` and `goto` jumps, and 8 in a row without caller input. Past either limit the call is hung up, not passed on to the next method, so a `goto` `max` above 32 can't be honored.
 - **Concurrent operations.** A call runs at most 10 control-based operations at once (a default), shared across streams, taps, transcriptions, recordings, and detectors. Going over fails with `Too many concurrent operations`, so a call already running a recording and two taps has fewer stream slots than you'd expect. Reusing a `control_id` that is still active fails with `Duplicate control_id`.
 - **Relay device cap.** Relay `dial` and `call.connect` dial at most 20 devices in total, like SWML `connect`. Each device past the 20th is skipped and reported as `Too many devices` in `message_data`.
-- **`join_conference.max_participants`.** The docs give 250 as the default and maximum. The platform applies 100000 when it is unset, and resets values below 2 or above 100000 to 100000, so set it explicitly to cap the room.
+- **`join_conference.max_participants`.** Default `100000`, allowed range `2` to `100000`. A value of `1` or above `100000` is replaced by `100000`, so set it explicitly to cap the room.
 - **No mustache templates.** `{{variable}}` is not SWML syntax. Use `%{...}` or `${...}`.
