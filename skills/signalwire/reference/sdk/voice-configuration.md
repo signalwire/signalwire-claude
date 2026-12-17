@@ -161,8 +161,10 @@ Per-language ElevenLabs parameters can be set in the `languages` block — worke
 | `azure` | `azure.en-US-JennyNeural` |
 | `amazon` | `amazon.Matthew`, `amazon.Joanna` |
 | `cartesia` | `cartesia.default` |
-| `deepgram` | `deepgram.aura-asteria-en` |
+| `deepgram` | `deepgram.aura-asteria-en`, `deepgram.aura-2-thalia-en` |
 | `openai` | `openai.nova`, `openai.alloy` |
+
+The Deepgram voice ID selects the model and SignalWire passes it to Deepgram unchanged, so don't add a `:model` suffix (it is ignored); Aura-2 IDs `aura-2-<name>-<lang>` cover several languages, while original `aura-<name>-en` voices are English only.
 
 ### Where a Voice String Works
 
