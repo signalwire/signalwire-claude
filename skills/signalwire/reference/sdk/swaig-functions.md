@@ -259,6 +259,12 @@ def lookup_account(self, args, raw_data):
     pass
 ```
 
+In SWML, a function `fillers` entry is a phrase or a wait script. One entry is picked at random, never the same one twice in a row. A phrase is said once, when the function is called. A wait script is a list of phrases spoken in order: the first when the function is called, and each later one after the call has been quiet for `params.function_filler_sequence_gap_ms` (default `1200`). That wait restarts whenever something plays, such as the previous phrase or the function's `wait_file`. A value of `0` or less keeps the default. A duration string is accepted. The script stops after its last phrase, or when the function returns. On realtime models, only the first phrase of a wait script is spoken. An empty element makes the whole list ignored.
+
+Wait scripts are accepted in function `fillers`, `gate_fillers`, `internal_fillers`, `languages[].function_fillers` (and the deprecated `languages[].fillers`), and `multilingual.function_fillers`. Context enter and exit fillers, `multilingual.fillers`, and turn fillers take plain phrases only.
+
+The Server SDK documents function fillers as phrases. Wait scripts are a SWML fact. Source: `/docs/swml/reference/calling/ai/swaig/functions` and `/docs/swml/reference/calling/ai/params`.
+
 ### Wait File
 
 Audio file to play while processing:
