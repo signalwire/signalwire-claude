@@ -36,7 +36,7 @@ response = requests.post(
 
 ### Status Webhook Payload
 
-SignalWire sends POST requests with JSON body:
+Status callbacks are signed and carry both `X-Signalwire-Signature` and `X-Signalwire-SHA256-Signature`. SignalWire sends POST requests with JSON body:
 
 ```json
 {
@@ -246,6 +246,8 @@ response = requests.post(
 
 ### Message Status Webhook Payload
 
+Message status callbacks are signed and carry both `X-Signalwire-Signature` and `X-Signalwire-SHA256-Signature`.
+
 ```json
 {
   "message_id": "msg_xxxxxxxx",
@@ -424,7 +426,7 @@ Guide: https://signalwire.com/docs/platform/auto-top-up
 
 #### Option 0: Request signatures (preferred where available)
 
-Every POST SignalWire makes to **fetch a SWML document** from a URL you control is signed. So are these AI agent requests during a call: each SWAIG function `web_hook_url` (including one set in `SWAIG.defaults`), `data_map` webhooks, the `SWAIG.includes` function-definition request, the `ai` method's `post_prompt_url` summary, and `ai_sidecar` SWAIG requests. There is no setting to enable signing. That is the real mechanism — reach for it before IP allowlists or shared secrets.
+Every POST SignalWire makes to **fetch a SWML document** from a URL you control is signed. So are status callbacks (`record_call` `status_url`, `connect` `call_state_url`, and the call, conference, queue, message, and recording status callbacks of Relay Applications and the REST API), 10DLC status callbacks, the Dashboard test request to a URL, the `pay` request to `payment_connector_url`, and these AI agent requests: each SWAIG function `web_hook_url` (including one set in `SWAIG.defaults`), `data_map` webhooks, the `SWAIG.includes` function-definition request (during a call and outside a call), the `ai` method's `post_prompt_url` summary, and `ai_sidecar` SWAIG requests. There is no setting to enable signing. That is the real mechanism — reach for it before IP allowlists or shared secrets.
 
 ```
 signature = hex( HMAC( signing_key, url + raw_body ) )
@@ -433,9 +435,9 @@ signature = hex( HMAC( signing_key, url + raw_body ) )
 | Header | Algorithm | Present on |
 |--------|-----------|------------|
 | `X-Signalwire-Signature` | HMAC-SHA1, hex | Every signed request |
-| `X-Signalwire-SHA256-Signature` | HMAC-SHA256, hex | Call requests only |
+| `X-Signalwire-SHA256-Signature` | HMAC-SHA256, hex | Every signed request |
 
-Messaging document requests carry the SHA-1 header only.
+Every signed request carries both headers.
 
 **Not every request is signed.** See [Request Signing](ai-agent-security.md#request-signing) in the security workflow for what is covered, what is not, and the three mistakes that make a valid signature look invalid.
 

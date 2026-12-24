@@ -16,28 +16,28 @@ Docs: `/docs/swml/guides/webhook-security`
 signature = hex( HMAC( signing_key, url + raw_body ) )
 ```
 
-The `url` is the full URL SignalWire requested, including any query string. For call requests, basic auth credentials are stripped before signing; for messaging requests they are included as configured. A `data_map` webhook signs the body built from its `params`, form-encoded when the webhook sets `form_param`. A `data_map` webhook with no body, such as a `GET`, signs the URL alone.
+The `url` is the full URL SignalWire requested, including any query string. Three kinds of request sign that URL without any basic auth credentials you embedded in it: a SWML document fetch for a call, a request an AI agent sends during a call, and the payment request from `pay`. SignalWire also normalizes the `pay` URL before signing it: the scheme is lowercased, `.` and `..` path segments are resolved, and a URL without a path gets `/`. Every other signed request signs the URL exactly as you configured it, credentials included. That covers status callbacks, Messaging SWML fetches and `request` steps, 10DLC status callbacks, the Dashboard test request, and the `SWAIG.includes` request your endpoint receives outside a call. A `data_map` webhook signs the body built from its `params`, form-encoded when the webhook sets `form_param`. A `data_map` webhook with no body, such as a `GET`, signs the URL alone.
 
 | Header | Algorithm | Present on |
 |--------|-----------|------------|
 | `X-Signalwire-Signature` | HMAC-SHA1, hex | Every signed request |
-| `X-Signalwire-SHA256-Signature` | HMAC-SHA256, hex | Call requests only |
+| `X-Signalwire-SHA256-Signature` | HMAC-SHA256, hex | Every signed request |
 
-Messaging document requests carry the SHA-1 header only. Requests during a call, AI agent requests included, carry both.
+Every signed request carries both headers, computed with the same key over the same string.
 
 ### What is signed, and what is not
 
 There is no setting to enable signing.
 
-**Signed:** every POST SignalWire makes to fetch a SWML document from a URL you control — the initial fetch, the fallback fetch, and `execute` or `transfer` operations pointing at external URLs, on both the call and messaging sides.
+**Signed:** every POST SignalWire makes to fetch a SWML document from a URL you control — the initial fetch, the fallback fetch, and `execute` or `transfer` operations pointing at external URLs, on both the call and messaging sides. Also signed: the Dashboard test request to a URL you enter; status callbacks (the `status_url` of `record_call`, the `call_state_url` of `connect`, and the call, conference, queue, message, and recording status callbacks of Relay Applications and the REST API); 10DLC status callbacks; and the `pay` request to `payment_connector_url`.
 
-The same headers are on every request an AI agent makes during a call:
+The same headers are on every request an AI agent makes:
 
 | Request | Notes |
 |---------|-------|
 | POST to each SWAIG function's `web_hook_url` | Includes a URL set in `SWAIG.defaults` |
 | Webhooks in a function's `data_map` | Not retried |
-| Function-definition request to each `SWAIG.includes` URL | During the call |
+| Function-definition request to each `SWAIG.includes` URL | During a call, and outside a call |
 | Summary sent to `post_prompt_url` from the `ai` method | Also the `post_prompt_url` request that loads a stored conversation when `save_conversation` and a `conversation_id` are set |
 | Live stream sent to `debug_webhook_url` | Same two headers |
 | Function webhooks from `ai_sidecar` and `amazon_bedrock` | Both signed |
@@ -49,7 +49,7 @@ The same headers are on every request an AI agent makes during a call:
 | The `request` method during a call | HTTP basic auth in the URL, or a shared secret in a custom `X-` header |
 | An `amazon_bedrock` agent's summary to `post_prompt_url`, and its `summarize_conversation` request | Basic auth embedded in the URL (`username:password@url`) |
 
-The messaging counterpart of `request` *does* carry the SHA-1 header. The calling one does not. `amazon_bedrock` function webhooks are signed.
+The messaging counterpart of `request` is signed with both headers. The calling one is not. `amazon_bedrock` function webhooks are signed.
 
 In the rare case SignalWire can't compute a signature, it sends the request with no signature headers. Treat a missing signature the same as an invalid one.
 
@@ -59,7 +59,7 @@ When an AI agent's POST to a SWAIG `web_hook_url`, to `post_prompt_url`, or to a
 
 ### Three things builders get wrong
 
-**1. Hash the exact public-facing URL you configured in the Dashboard.** A proxy that rewrites host or scheme changes the hashed string, and a perfectly valid signature then fails to verify. The docs' own troubleshooting section leads with this, because it is the most common cause. For a call request, strip embedded credentials before you hash. When the query string changes per call — the Server SDK's per-call token does this — rebuild the URL from your public base URL plus the path and query string you received. Don't hard-code it.
+**1. Hash the exact public-facing URL you configured in the Dashboard.** A proxy that rewrites host or scheme changes the hashed string, and a perfectly valid signature then fails to verify. The docs' own troubleshooting section leads with this, because it is the most common cause. For a SWML document fetch for a call, an AI agent request during a call, or a `pay` payment request, strip embedded credentials before you hash. Keep them for every other signed request. When the query string changes per call — the Server SDK's per-call token does this — rebuild the URL from your public base URL plus the path and query string you received. Don't hard-code it.
 
 **2. Keep the raw body.** Verification hashes the bytes, not a re-serialized JSON object. Round-tripping through a JSON parser reorders keys and changes whitespace, and the hash no longer matches. In Express, capture `req.rawBody` *before* the JSON body parser consumes it:
 
