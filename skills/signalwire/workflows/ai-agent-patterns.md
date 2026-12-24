@@ -470,7 +470,7 @@ def on_swml_request(self, request_data=None, callback_path=None, request=None):
 
 ## Fallback Pattern
 
-Handle unrecognized requests gracefully:
+Handle unrecognized requests gracefully. Return what to tell the caller, not a line to recite:
 
 ```python
 @AgentBase.tool(
@@ -487,11 +487,12 @@ def handle_unknown(self, args, raw_data):
     request = args.get("request_summary", "your request")
 
     return FunctionResult(
-        f"I'm not able to help with {request} directly, "
-        "but I can connect you with someone who can. "
-        "Would you like me to transfer you to a specialist?"
+        f"Tell the caller you can't handle {request} directly "
+        "and offer to transfer them to a specialist."
     )
 ```
+
+Return what to convey, not scripted quotes. If you give the model exact text (for example `Say "the credit card is invalid"`), it often recites it verbatim and sounds robotic. Keep policy rules in a table in code and return guidance on what to convey (for example `Tell the caller their credit card is invalid`) plus the next step, so the model phrases it naturally every time. Reserve `say()` for wording that must be exact.
 
 ## Rate Limiting Pattern
 
