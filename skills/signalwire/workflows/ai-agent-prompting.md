@@ -676,24 +676,9 @@ Use this data to:
 
 **Solutions:**
 1. Use SWAIG functions for all data lookup
-2. Add explicit negating statements:
-   ```
-   If you don't know something, say "I don't have that information"
-   You only know information provided through functions
-   ```
+2. Route unknown requests through a fallback tool that gives the caller a next step instead of shrugging. See the Fallback Pattern in [ai-agent-patterns.md](ai-agent-patterns.md).
 3. Use DataSphere for knowledge base
 4. Reduce temperature/top_p settings
-
-**Example:**
-
-```python
-self.prompt_add_section(
-    "Knowledge Boundaries",
-    """You only know information provided through your functions.
-    If you don't have access to information, say "I don't have that information."
-    Never make up or guess information."""
-)
-```
 
 ### Issue: Loop Detection Triggering Too Soon
 
