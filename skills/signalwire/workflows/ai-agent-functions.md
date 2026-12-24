@@ -903,7 +903,7 @@ Docs: https://signalwire.com/docs/platform/ai/semantic-gates and https://signalw
 | `criteria` | no | `true` and/or `false` strings for near misses |
 | `visual_input` | no | Frames to show the gate: `true` is 1, `false` or `0` is none, a whole number up to 5. No frame means the gate fails |
 
-`gate_fillers` are phrases played during the check. When a function has no `gate_fillers`, `fillers_at_gates` (default `true`) decides whether its regular `fillers` play during the check or only after the gates pass; set it `false` when those fillers announce the action itself. For a function from `includes`, `fillers_at_gates` in the include's `defaults` wins over `SWAIG.defaults`.
+`gate_fillers` play during the check and are shaped like function `fillers`, so an entry can be a phrase or a wait script. When a function has no `gate_fillers`, `fillers_at_gates` (default `true`) decides whether its regular `fillers` play during the check or only after the gates pass; set it `false` when those fillers announce the action itself. For a function from `includes`, `fillers_at_gates` in the include's `defaults` wins over `SWAIG.defaults`.
 
 Call-wide `ai.params`: `semantic_gates_enabled` (default `true`; `false` skips checks), `semantic_gate_timeout_ms` (default `2500`, range 500–10000, clamped), `semantic_gate_history` (default `20`, range 0–100, clamped).
 

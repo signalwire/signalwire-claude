@@ -115,7 +115,7 @@ sections:
 - **params.digit_timeout**: ms at the end of digit input. `1`–`29999`; any other value keeps the default `3000`
 - **params.hard_stop_time**: Max time the agent stays active, as `HH:MM:SS`, `MM:SS`, or a whole number of seconds. Unit suffixes such as `30m` are not converted (`30m` is 30 seconds)
 
-These parameters are accepted and have no effect: `max_emotion`, `speech_timeout`, `verbose_logs`, `inner_dialog_synced`, `max_response_tokens`, `prompt.confidence`, `post_prompt.confidence`.
+These parameters are accepted and have no effect: `max_emotion`, `speech_timeout`, `verbose_logs`, `inner_dialog_synced`, `max_response_tokens`, `prompt.confidence`, `post_prompt.confidence`. To direct how the AI speaks, use `params.speech_markup`. See [Speech Markup](../reference/sdk/voice-configuration.md#speech-markup).
 
 ### Voice Selection
 
@@ -185,7 +185,7 @@ If the agent interrupts callers or leaves dead air, that is the knob — see [Tu
 
 **They are mutually exclusive.** Per the docs: *"`multilingual` and `languages` are mutually exclusive. If both are set, SignalWire uses `multilingual` and ignores `languages` entirely."* Setting both does not merge them and does not error — `languages` is simply dropped. This is the first thing people get wrong.
 
-**Recognition hints are not passed in code-switching mode.** One `ai.hints` list covers every language the agent uses; there are no per-language hints. When speech recognition runs in code-switching mode (`multilingual` is set, or a `languages` entry whose `code` is `multi` on a recognizer that code-switches on `multi`), string hints and `hint` values are not passed to speech recognition, and no error is returned. For a `languages` entry, hints are dropped only while that entry is active, and only when `multi` is the first code. `code: ["en-US", "multi"]` keeps hints. Pattern/replace rules still apply to the transcript in every mode. Outside code-switching mode, every engine receives hints, and `multi` is an ordinary language code.
+**Recognition hints are not passed in Deepgram code-switching mode.** One `ai.hints` list covers every language the agent uses; there are no per-language hints. Recognition hints are not used while Deepgram speech recognition runs in code-switching mode with language code `multi`. That happens with `multilingual`, whose speech recognition engine defaults to Deepgram, and with a `languages` entry whose `code` is `multi`. String hints and `hint` values are not passed to speech recognition, and no error is returned. For a `languages` entry, hints are dropped only while that entry is active, and only when `multi` is the first code. `code: ["en-US", "multi"]` keeps hints. Pattern/replace rules still apply to the transcript in every mode. Any other engine, including multilingual on a non-default engine, and Deepgram with any other language code, receives hints, and `multi` is an ordinary language code.
 
 Docs: `/docs/swml/reference/calling/ai/multilingual`
 
@@ -217,7 +217,7 @@ Note the `language: default` entry — that is the fallback, not a language code
 | `start_language` | string | `en` |
 | `min_switch_words` | integer | `2` |
 | `fillers` | string[] \| object | — |
-| `function_fillers` | string[] \| object | — |
+| `function_fillers` | (string \| string[])[] \| object | An entry can be a phrase or a wait script. See [SWAIG Functions: Fillers](../reference/sdk/swaig-functions.md#fillers) |
 | `turn_fillers` | string[] \| object | — |
 
 `engine` and `model` here select the **recognizer**, not the TTS voice — TTS is per-language inside `languages[]`.

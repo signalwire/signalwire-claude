@@ -151,6 +151,24 @@ The syntax differs by engine (see [Gotchas](#gotchas)):
 
 Per-language ElevenLabs parameters can be set in the `languages` block — worked example at `/docs/swml/reference/calling/ai/languages`.
 
+### Speech Markup
+
+`params.speech_markup` defaults to `false`. When it is on, the model may write a direction in square brackets, such as `[cheerful]` or `[speaking slowly]`, before the words it shapes, and sounds such as `[laughs]`, `[sigh]`, or `[whispers]`. A direction holds until the next one or the end of the reply. The platform tells the model only that bracketed directions and sounds are performed, not read aloud. The prompt must say which ones to use, and when.
+
+Each voice performs, translates, or removes the markup:
+
+- Performed as written: ElevenLabs voices on the `eleven_v3`, `eleven_v4`, or `eleven_v4_turbo` model.
+- Translated: Cartesia voices turn a direction into the closest Cartesia emotion, or drop it when none is close. They turn a laugh into Cartesia laughter and drop other sounds. Cartesia translates markup only when `params.speech_markup` is `true`.
+- Removed before speaking: every other voice, including ElevenLabs voices on any other model.
+
+A listed sound can also be written in angle brackets or parentheses, such as `<laugh>` or `(laughs)`. The list is on `/docs/swml/reference/calling/ai/params`. Any capitalization or word form matches. Double brackets, an unclosed bracket, and bracketed text over 80 characters are not markup.
+
+Transcripts SignalWire sends, such as the call log and post-prompt data, show each reply without the markup. Text from a SWAIG `say` action or a filler is handled the same way. With speech markup off, bracketed text reaches the voice as written and shows in transcripts.
+
+`languages[].auto_emotion` turns speech markup on for the whole call unless `params.speech_markup` is set, which takes precedence. Setting it on any one language entry turns markup on for every language. It sets no emotion itself. Prefer `params.speech_markup`. With `auto_emotion` alone, Cartesia voices are sent the markup untranslated. With markup on, the first direction in a reply overrides `languages[].params.emotion`.
+
+Source: `/docs/swml/reference/calling/ai/params` and `/docs/swml/reference/calling/ai/languages`.
+
 ### Voice Format Examples
 
 | Engine | Example spec |
@@ -246,7 +264,7 @@ Fillers are phrases the AI says during pauses or while processing.
 ### Speech Fillers vs Function Fillers
 
 - **Speech fillers**: Used during natural speech pauses ("um", "let me think")
-- **Function fillers**: Used while executing SWAIG functions ("one moment", "checking")
+- **Function fillers**: Used while executing SWAIG functions ("one moment", "checking"). In SWML, an entry can also be a wait script; see [SWAIG Functions: Fillers](swaig-functions.md#fillers)
 
 ```python
 agent.add_language(
@@ -351,7 +369,7 @@ agent.set_pronunciations([
 
 ## Speech Recognition Hints
 
-When speech recognition runs in code-switching mode (`set_multilingual()` / `setMultilingual()`, or a `languages` entry whose `code` is `multi` on a recognizer that code-switches on `multi`), string hints and `hint` values are not passed to speech recognition, and no error is returned. That covers `add_hint()`/`addHint()`, `add_hints()`/`addHints()`, and string or `hint` values from `FunctionResult.add_dynamic_hints()`/`addDynamicHints()`. For a `languages` entry, hints are dropped only while that entry is active, and only when `multi` is the first code. `code: ["en-US", "multi"]` keeps hints. Outside code-switching mode, every engine receives hints. `add_pattern_hint()`/`addPatternHint()` still emits a `hint` field; that field is dropped in this mode, and only its `pattern` and `replace` apply.
+Recognition hints are not used while Deepgram speech recognition runs in code-switching mode with language code `multi`. That happens with `set_multilingual()` / `setMultilingual()`, whose speech recognition engine defaults to Deepgram, and with a `languages` entry whose `code` is `multi`. String hints and `hint` values are not passed to speech recognition, and no error is returned. That covers `add_hint()`/`addHint()`, `add_hints()`/`addHints()`, and string or `hint` values from `FunctionResult.add_dynamic_hints()`/`addDynamicHints()`. For a `languages` entry, hints are dropped only while that entry is active, and only when `multi` is the first code. `code: ["en-US", "multi"]` keeps hints. Any other engine, including multilingual on a non-default engine, and Deepgram with any other language code, receives hints. `add_pattern_hint()`/`addPatternHint()` still emits a `hint` field; that field is dropped in this mode, and only its `pattern` and `replace` apply.
 
 ### set_multilingual()
 
